@@ -49,7 +49,9 @@ evaluation set, while keeping the report's promise that every number comes from 
 - `query_quotes` decodes the same packed columns as the Explore tab, so the chat and Explore always agree.
 - The agent ends by calling `final_answer(answer, beliefs, explore_filters, follow_ups)`; arguments are validated by
   Pydantic.
-- UI: new "Ask" view in the existing React app. Empty state: centred input on the logo gradient, four example questions.
+- UI: new "Ask" view in the existing React app. Empty state: centred input on the logo gradient, nothing else (example questions were dropped for a calmer start;
+  follow-up chips stay under answers). Past conversations are kept in the browser (localStorage, last 30), listed in a
+  sidebar with "New chat"; each conversation is its own server session.
   Conversation: user bubble right, answer card left with belief mini-cards, "Open in Explore", follow-up chips and a
   small line saying the numbers were checked (or that a safe fallback was used), model and time.
 - `python run_pipeline.py --serve` builds as usual and starts the server.

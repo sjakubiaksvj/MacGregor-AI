@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LogoTile } from "@/components/Header";
-import { IconArrow, IconCheck, ToneIcon } from "@/components/icons";
+import { IconArrow, IconCheck, IconClose, ToneIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { F } from "@/data";
@@ -48,28 +48,57 @@ interface Health {
 type Msg = { role: "user"; text: string } | { role: "assistant"; turn: Turn };
 type Conn = "checking" | "ready" | "offline" | "down";
 
-const EXAMPLES = [
-  "Do we really lose on price?",
-  "Czy szybkość odpowiedzi ma znaczenie?",
-  "Win rate for compressors in the Americas in 2025?",
-  "Can I trust this data?",
-];
+interface Chat {
+  id: string;
+  title: string;
+  updated: number;
+  msgs: Msg[];
+}
 
-// Kept outside the component so the conversation survives a visit to another tab (the server keeps it too).
-let savedMsgs: Msg[] = [];
+const STORE = "qa-ask-chats-v1";
+const MAX_CHATS = 30;
 
-function sessionId(): string {
-  const key = "qa-ask-session";
+/** Conversations live in this browser (localStorage); each one is its own session on the server. */
+function loadChats(): Chat[] {
   try {
-    const have = sessionStorage.getItem(key);
-    if (have) return have;
-    const made = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-    sessionStorage.setItem(key, made);
-    return made;
+    const raw = JSON.parse(localStorage.getItem(STORE) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((c) => c && typeof c.id === "string" && Array.isArray(c.msgs)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveChats(chats: Chat[]) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(chats.slice(0, MAX_CHATS)));
+  } catch {
+    /* storage full or blocked: the chat still works, it just is not remembered */
+  }
+}
+
+function newId(): string {
+  try {
+    return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
   } catch {
     return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   }
 }
+
+// The open conversation survives a visit to another tab.
+let openChatId: string = newId();
+
+const ERROR_TURN: Turn = {
+  answer: "The assistant did not answer. Check that the local server is still running.",
+  beliefs: [],
+  explore: null,
+  follow_ups: [],
+  status: "error",
+  reason: "network",
+  provider: "",
+  model: "",
+  latency_ms: 0,
+  trace_id: null,
+};
 
 function useConnection(): [Conn, Health | null] {
   const [conn, setConn] = useState<Conn>(location.protocol.startsWith("http") ? "checking" : "offline");
@@ -92,57 +121,85 @@ function useConnection(): [Conn, Health | null] {
   return [conn, health];
 }
 
+function when(t: number): string {
+  const d = new Date(t);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
 export function Ask({ onOpen, onExplore }: { onOpen: (id: string) => void; onExplore: (code: string) => void }) {
   const [conn, health] = useConnection();
-  const [msgs, setMsgs] = useState<Msg[]>(savedMsgs);
-  savedMsgs = msgs;
+  const [chats, setChats] = useState<Chat[]>(loadChats);
+  const [activeId, setActiveId] = useState(openChatId);
   const [busy, setBusy] = useState(false);
-  const sid = useRef(sessionId());
+  const [showHistory, setShowHistory] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  openChatId = activeId;
 
+  const msgs = chats.find((c) => c.id === activeId)?.msgs ?? [];
+
+  useEffect(() => saveChats(chats), [chats]);
   useEffect(() => {
     if (msgs.length) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [msgs, busy]);
+  }, [msgs.length, busy]);
+
+  const push = useCallback((id: string, msg: Msg) => {
+    setChats((all) => {
+      const have = all.find((c) => c.id === id);
+      const title = have?.title ?? (msg.role === "user" ? msg.text.slice(0, 70) : "Conversation");
+      const chat: Chat = { id, title, updated: Date.now(), msgs: [...(have?.msgs ?? []), msg] };
+      return [chat, ...all.filter((c) => c.id !== id)].slice(0, MAX_CHATS);
+    });
+  }, []);
 
   const ask = useCallback(
     async (text: string) => {
       const q = text.trim();
       if (!q || busy) return;
-      setMsgs((m) => [...m, { role: "user", text: q }]);
+      const id = activeId;
+      push(id, { role: "user", text: q });
       setBusy(true);
       try {
         const r = await fetch("api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: sid.current, message: q }),
+          body: JSON.stringify({ session_id: id, message: q }),
         });
         const turn = (await r.json()) as Turn;
         if (!turn || typeof turn.answer !== "string") throw new Error("bad response");
-        setMsgs((m) => [...m, { role: "assistant", turn }]);
+        push(id, { role: "assistant", turn });
       } catch {
-        setMsgs((m) => [
-          ...m,
-          {
-            role: "assistant",
-            turn: {
-              answer: "The assistant did not answer. Check that the local server is still running.",
-              beliefs: [],
-              explore: null,
-              follow_ups: [],
-              status: "error",
-              reason: "network",
-              provider: "",
-              model: "",
-              latency_ms: 0,
-              trace_id: null,
-            },
-          },
-        ]);
+        push(id, { role: "assistant", turn: ERROR_TURN });
       } finally {
         setBusy(false);
       }
     },
+    [busy, activeId, push],
+  );
+
+  const newChat = useCallback(() => {
+    if (busy) return;
+    setActiveId(newId());
+    setShowHistory(false);
+    window.scrollTo({ top: 0 });
+  }, [busy]);
+
+  const openChat = useCallback(
+    (id: string) => {
+      if (busy) return;
+      setActiveId(id);
+      setShowHistory(false);
+    },
     [busy],
+  );
+
+  const removeChat = useCallback(
+    (id: string) => {
+      setChats((all) => all.filter((c) => c.id !== id));
+      if (id === activeId) setActiveId(newId());
+    },
+    [activeId],
   );
 
   const maxChars = health?.limits.max_chars ?? 600;
@@ -150,67 +207,123 @@ export function Ask({ onOpen, onExplore }: { onOpen: (id: string) => void; onExp
 
   if (conn === "offline" || conn === "down") return <Offline down={conn === "down"} />;
 
+  const history = (
+    <History chats={chats} activeId={activeId} busy={busy} onNew={newChat} onOpen={openChat} onRemove={removeChat} />
+  );
+
   return (
-    <section className="mx-auto max-w-[860px] pt-8 sm:pt-14" data-testid="ask-view">
-      {empty ? (
-        <div className="hero-glow relative flex min-h-[58vh] flex-col items-center justify-center text-center">
-          <LogoTile size={44} />
-          <h1 className="mt-5 text-[34px] leading-tight font-bold text-navy sm:text-[44px]">
-            Ask the <span className="text-grad">audit</span>
-          </h1>
-          <p className="mt-3 max-w-[560px] text-[16px] leading-relaxed text-ink-2">
-            Plain questions about the {F.meta.n_hypotheses} beliefs and the quotes behind them. Every number in an answer is looked up by
-            code and checked against the analysis before you see it.
-          </p>
-          <div className="mt-8 w-full max-w-[680px]">
-            <Composer onSend={ask} busy={busy || conn !== "ready"} maxChars={maxChars} autoFocus big />
-          </div>
-          <div className="mt-5 flex max-w-[680px] flex-wrap justify-center gap-2">
-            {EXAMPLES.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => ask(e)}
-                disabled={busy || conn !== "ready"}
-                className="cursor-pointer rounded-full border border-line bg-card px-3.5 py-1.5 text-[13.5px] text-ink-2 transition-colors hover:border-line-strong hover:text-ink disabled:opacity-50"
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-          <Meta health={health} conn={conn} />
-        </div>
-      ) : (
-        <>
-          <ol className="flex flex-col gap-6 pb-40" aria-live="polite">
-            {msgs.map((m, i) =>
-              m.role === "user" ? (
-                <li key={i} className="flex justify-end">
-                  <p className="max-w-[78%] rounded-3xl rounded-br-lg bg-card-2 px-4 py-2.5 text-[15px] leading-relaxed text-ink">{m.text}</p>
-                </li>
-              ) : (
-                <li key={i}>
-                  <Answer turn={m.turn} onOpen={onOpen} onExplore={onExplore} onAsk={ask} busy={busy} />
-                </li>
-              ),
+    <section className={`flex gap-8 pt-6 sm:pt-10 ${empty ? "hero-glow relative" : ""}`} data-testid="ask-view">
+      {chats.length > 0 && <aside className="sticky top-24 hidden max-h-[calc(100vh-8rem)] w-[230px] shrink-0 self-start overflow-y-auto lg:block">{history}</aside>}
+
+      <div className="mx-auto flex min-w-0 max-w-[860px] flex-1 flex-col">
+        {chats.length > 0 && (
+          <div className="mb-4 flex items-center justify-end gap-2 lg:hidden">
+            <Button variant="outline" size="sm" onClick={() => setShowHistory((s) => !s)} aria-expanded={showHistory}>
+              History
+            </Button>
+            {!empty && (
+              <Button variant="outline" size="sm" onClick={newChat} disabled={busy}>
+                New chat
+              </Button>
             )}
-            {busy && (
-              <li className="flex items-center gap-3 text-[14px] text-ink-3" data-testid="ask-busy">
-                <LogoTile size={26} />
-                <span className="ask-dots">Looking it up</span>
-              </li>
-            )}
-          </ol>
-          <div ref={endRef} />
-          <div className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-canvas via-canvas/95 to-transparent pt-10 pb-5">
-            <div className="mx-auto max-w-[860px] px-5 sm:px-8">
-              <Composer onSend={ask} busy={busy} maxChars={maxChars} />
-              <Meta health={health} conn={conn} compact />
+          </div>
+        )}
+        {showHistory && <div className="mb-6 rounded-3xl border border-line bg-card p-3 lg:hidden">{history}</div>}
+
+        {empty ? (
+          <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+            <LogoTile size={44} />
+            <h1 className="mt-5 text-[34px] leading-tight font-bold text-navy sm:text-[44px]">
+              Ask the <span className="text-grad">audit</span>
+            </h1>
+            <p className="mt-3 max-w-[560px] text-[16px] leading-relaxed text-ink-2">
+              Plain questions about the {F.meta.n_hypotheses} beliefs and the quotes behind them. Every number in an answer is looked up by
+              code and checked against the analysis before you see it.
+            </p>
+            <div className="mt-8 w-full max-w-[680px]">
+              <Composer key={activeId} onSend={ask} busy={busy || conn !== "ready"} maxChars={maxChars} autoFocus big />
             </div>
           </div>
-        </>
-      )}
+        ) : (
+          <>
+            <ol className="flex flex-col gap-6 pb-10" aria-live="polite">
+              {msgs.map((m, i) =>
+                m.role === "user" ? (
+                  <li key={i} className="flex justify-end">
+                    <p className="max-w-[78%] rounded-3xl rounded-br-lg bg-card-2 px-4 py-2.5 text-[15px] leading-relaxed text-ink">{m.text}</p>
+                  </li>
+                ) : (
+                  <li key={i}>
+                    <Answer turn={m.turn} onOpen={onOpen} onExplore={onExplore} onAsk={ask} busy={busy} />
+                  </li>
+                ),
+              )}
+              {busy && (
+                <li className="flex items-center gap-3 text-[14px] text-ink-3" data-testid="ask-busy">
+                  <LogoTile size={26} />
+                  <span className="ask-dots">Looking it up</span>
+                </li>
+              )}
+            </ol>
+            <div ref={endRef} />
+            <div className="sticky bottom-0 z-20 -mx-2 bg-gradient-to-t from-canvas via-canvas/95 to-transparent px-2 pt-8 pb-5">
+              <Composer key={activeId} onSend={ask} busy={busy} maxChars={maxChars} />
+            </div>
+          </>
+        )}
+      </div>
     </section>
+  );
+}
+
+function History({
+  chats,
+  activeId,
+  busy,
+  onNew,
+  onOpen,
+  onRemove,
+}: {
+  chats: Chat[];
+  activeId: string;
+  busy: boolean;
+  onNew: () => void;
+  onOpen: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <nav aria-label="Conversations" data-testid="ask-history">
+      <Button variant="outline" className="w-full justify-start" onClick={onNew} disabled={busy} data-testid="ask-new-chat">
+        <span aria-hidden="true">+</span> New chat
+      </Button>
+      <p className="mt-5 mb-2 px-3 font-mono text-[11px] tracking-[0.06em] text-ink-3 uppercase">Recent</p>
+      <ul className="flex flex-col gap-0.5">
+        {chats.map((c) => (
+          <li key={c.id} className="group relative">
+            <button
+              type="button"
+              onClick={() => onOpen(c.id)}
+              disabled={busy}
+              aria-current={c.id === activeId ? "true" : undefined}
+              className={`w-full cursor-pointer rounded-xl py-2 pr-8 pl-3 text-left transition-colors disabled:cursor-default ${
+                c.id === activeId ? "bg-card-2 text-ink" : "text-ink-2 hover:bg-card hover:text-ink"
+              }`}
+            >
+              <span className="block truncate text-[13.5px]">{c.title}</span>
+              <span className="block font-mono text-[11px] text-ink-3">{when(c.updated)}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(c.id)}
+              aria-label={`Delete conversation: ${c.title}`}
+              className="absolute top-2 right-1.5 hidden h-6 w-6 cursor-pointer items-center justify-center rounded-full text-ink-3 group-hover:flex hover:bg-wash hover:text-ink focus-visible:flex"
+            >
+              <IconClose width={12} height={12} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -343,23 +456,6 @@ function Answer({ turn, onOpen, onExplore, onAsk, busy }: { turn: Turn; onOpen: 
         )}
       </div>
     </div>
-  );
-}
-
-function Meta({ health, conn, compact }: { health: Health | null; conn: Conn; compact?: boolean }) {
-  if (conn === "checking") return <p className="mt-6 text-[12.5px] text-ink-3">Connecting to the assistant…</p>;
-  if (!health) return null;
-  const model = health.providers[0];
-  return (
-    <p className={`${compact ? "mt-2 text-center" : "mt-8"} text-[12px] leading-relaxed text-ink-3`}>
-      {model ? `${model.model.replace(/^openai\//, "")} on ${model.name === "groq" ? "Groq" : "this computer (Ollama)"}` : ""}
-      {health.providers.length > 1 ? ", local fallback" : ""}
-      {" · "}
-      {health.limits.per_session} questions per {health.limits.window_minutes} min
-      {health.tracing ? " · traced in Langfuse" : ""}
-      {" · "}
-      AI can misread a question: the belief cards are the tested result.
-    </p>
   );
 }
 
