@@ -1,0 +1,107 @@
+{
+ "generated_at": "2026-12-07 09:29 UTC",
+ "first_model": "Claude Opus 5.5 (claude-opus-5-5) inside Claude Code during the build session; no API key on the build machine",
+ "second_model": "openai/gpt-oss-120b",
+ "families": 29,
+ "agreement": 0.759,
+ "cohen_kappa": 0.616,
+ "cohen_kappa_linear_weighted": 0.644,
+ "tier_counts": {
+  "claude": {
+   "High - Commodity/Wear": 16,
+   "Medium": 10,
+   "Low - Proprietary/Complex": 3
+  },
+  "second_model": {
+   "Medium": 14,
+   "High - Commodity/Wear": 10,
+   "Low - Proprietary/Complex": 4,
+   "Not applicable - Charge": 1
+  }
+ },
+ "disagreements": [
+  {
+   "family": "Bearing pad",
+   "claude": "High - Commodity/Wear",
+   "second_model": "Medium",
+   "second_model_rationale": "Standard bearing pad size is drawing‑specific but can be machined by third‑party metal shops."
+  },
+  {
+   "family": "Bushing",
+   "claude": "High - Commodity/Wear",
+   "second_model": "Medium",
+   "second_model_rationale": "Bushings are engineered to part drawings but are simple machined components available from many suppliers."
+  },
+  {
+   "family": "Compression bar",
+   "claude": "High - Commodity/Wear",
+   "second_model": "Medium",
+   "second_model_rationale": "A machined bar to a specific length and tolerance; third‑party metal fabricators can produce it."
+  },
+  {
+   "family": "Hatch cover packing",
+   "claude": "High - Commodity/Wear",
+   "second_model": "Not applicable - Charge",
+   "second_model_rationale": "Packing material is a service item rather than a replaceable component."
+  },
+  {
+   "family": "Hydraulic pump",
+   "claude": "Medium",
+   "second_model": "Low - Proprietary/Complex",
+   "second_model_rationale": "Pumps are integral OEM designs with specific internal geometry and control integration."
+  },
+  {
+   "family": "Piston ring set",
+   "claude": "High - Commodity/Wear",
+   "second_model": "Medium",
+   "second_model_rationale": "Ring dimensions are compressor‑specific but can be sourced from specialist bearing manufacturers."
+  },
+  {
+   "family": "Valve plate",
+   "claude": "High - Commodity/Wear",
+   "second_model": "Medium",
+   "second_model_rationale": "Plate geometry is drawing‑specific but can be machined by external shops."
+  }
+ ],
+ "h5_committed_taxonomy": {
+  "verdict": "Real gap, wrong cause",
+  "controlled": {
+   "title": "Copyable vs proprietary parts, outside the Compressor product line",
+   "a": {
+    "label": "High copyability (outside Compressors)",
+    "n": 25800,
+    "wins": 9323,
+    "win_rate": 0.3614
+   },
+   "b": {
+    "label": "Low copyability (outside Compressors)",
+    "n": 5768,
+    "wins": 2002,
+    "win_rate": 0.3471
+   },
+   "gap_pp": 1.43,
+   "p_value": 0.0411
+  }
+ },
+ "h5_second_model_taxonomy": {
+  "verdict": "Real gap, wrong cause",
+  "controlled": {
+   "title": "Copyable vs proprietary parts, outside the Compressor product line",
+   "a": {
+    "label": "High copyability (outside Compressors)",
+    "n": 19946,
+    "wins": 7258,
+    "win_rate": 0.3639
+   },
+   "b": {
+    "label": "Low copyability (outside Compressors)",
+    "n": 7591,
+    "wins": 2623,
+    "win_rate": 0.3455
+   },
+   "gap_pp": 1.83,
+   "p_value": 0.00458
+  }
+ },
+ "h5_verdict_changes": false
+}

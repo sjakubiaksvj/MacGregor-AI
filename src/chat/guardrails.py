@@ -15,6 +15,7 @@ grounded in this turn's tool results (``src/grounding.py``, the same check the r
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
@@ -203,8 +204,9 @@ def check_input(text: str, session_id: str, context: str = "", limiter: RateLimi
     classifiers = (not CONFIG.local_only) if use_classifiers is None else use_classifiers
     if not classifiers:
         return {"allowed": True, "reason": "checked_offline", "refusal": None}
-    f_inj = _pool.submit(injection_score, text)
-    f_scope = _pool.submit(scope_check, text, context)
+    # copy the tracing context into the worker threads, so both classifier calls nest under the question's trace
+    f_inj = _pool.submit(contextvars.copy_context().run, injection_score, text)
+    f_scope = _pool.submit(contextvars.copy_context().run, scope_check, text, context)
     score, scope = f_inj.result(), f_scope.result()
     details = {"injection_score": score, "scope": scope}
     if score is not None and score >= CONFIG.injection_threshold:
@@ -223,7 +225,9 @@ _BELIEF_ID = re.compile(r"^H(1[0-6]|[1-9])$")
 _LINK = re.compile(r"https?://|www\.|<[a-z/!][^>]*>|\]\(", re.IGNORECASE)
 # Causal or predictive claims the analysis cannot support (patterns in past quotes are not proof).
 _CAUSAL = re.compile(
-    r"\b(causes?|caused|proves?|proven|guarantees?|guaranteed|will (increase|raise|improve|boost|double|win|lose|lead to)"
+    # "causes" as a verb, but not the verdict name ("real gap, wrong cause", "the real causes are ...")
+    r"\b((?<!wrong )(?<!other )(?<!real )(?<!another )(?<!the )(?<!a )(?<!different )causes\b(?! are)|caused by|proves?|proven"
+    r"|guarantees?|guaranteed|will (increase|raise|improve|boost|double|win|lose|lead to)"
     r"|leads? to more wins|is the reason"
     # Polish: "spowoduje", "zwiększy (szanse)", "może zwiększyć szanse", "gwarantuje", "udowadnia", "jest przyczyną"
     r"|spowodu\w*|powoduje|zwiększy\w*|zwiększa szans\w*|poprawi\w*|gwarant\w*|udowadnia\w*|dowodzi|jest przyczyną)\b",

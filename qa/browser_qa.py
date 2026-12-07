@@ -158,6 +158,11 @@ def main() -> int:
         expect(page.get_by_test_id("playbook")).to_be_attached()
         page.keyboard.press("Escape")
 
+        # --- Ask the audit on file://: no server, so it explains how to start one (and makes no request) ---
+        page.goto(url + "#ask")
+        expect(page.get_by_test_id("ask-offline")).to_contain_text("--serve")
+        page.screenshot(path=SHOTS / "16-ask-offline.png")
+
         # --- Explore dashboard: click-to-filter, typed filter, heat map, accounts -------
         page.goto(url + "#explore")
         expect(page.get_by_test_id("kpi-rate")).to_have_attribute("data-value", "40.2%")

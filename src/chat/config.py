@@ -65,7 +65,7 @@ class ChatConfig:
     # agent loop
     max_rounds: int = field(default_factory=lambda: _int("QA_CHAT_MAX_ROUNDS", 5))
     max_output_tokens: int = field(default_factory=lambda: _int("QA_CHAT_MAX_TOKENS", 700))
-    max_answer_chars: int = 900
+    max_answer_chars: int = 1200
     # guard rails
     injection_threshold: float = field(default_factory=lambda: _float("QA_CHAT_INJECTION_THRESHOLD", 0.9))
     guard_model: str = "meta-llama/llama-prompt-guard-2-86m"
@@ -107,6 +107,15 @@ class ChatConfig:
         if self.provider_mode == "groq":
             return groq_chain
         return groq_chain + [ollama]
+
+
+# USD per 1M tokens (input, output), Groq list prices; local models cost nothing per call.
+PRICES = {"openai/gpt-oss-120b": (0.15, 0.60), "openai/gpt-oss-20b": (0.075, 0.30)}
+
+
+def cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
+    i, o = PRICES.get(model, (0.0, 0.0))
+    return (prompt_tokens * i + completion_tokens * o) / 1_000_000
 
 
 def langfuse_enabled() -> bool:

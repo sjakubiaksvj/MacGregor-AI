@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -17,7 +18,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from . import tools as T
-from .config import CONFIG, langfuse_enabled
+from .config import CONFIG, cost_usd, langfuse_enabled
 from .guardrails import LIMITER, FinalAnswer, RateLimiter, check_input, check_output
 from .llm import NoProviderAvailable, chat
 
@@ -39,13 +40,15 @@ How to work
 Rules for the answer (it is checked automatically and rejected if it breaks them)
 - Every number must be copied from a tool result of this turn. Never calculate, estimate,
   forecast or round differently. Write rates as percentages with one decimal, as the tools give them (e.g. 42.7%), and
-  give the number of quotes for a group when you quote its rate.
+  give the number of quotes for a group when you quote its rate. Write a gap as positive points with one decimal
+  (gap_points -19.35 -> "19.4 points lower").
 - The verdicts are fixed: report them as given. A simple win rate from query_quotes shows where to look, not why. If a
   slice looks bad, say what the tested verdict of the related belief is.
 - These are patterns in past quotes, not proof. Never say something causes, proves, guarantees or will change a result;
   say "is linked with", "won more often", "the like-for-like comparison shows".
 - Plain text, at most 120 words, short sentences, no tables, no markdown, no links. Answer in the language of the
-  question; in Polish call a belief "przekonanie" and a quote "oferta".
+  question. Only when the question is in Polish: a belief is "przekonanie", a quote is "oferta". In English say
+  "belief" and "quote".
 - Say what each number is: a group's win rate and the number of quotes in that group (not "out of all quotes").
   Do not give your own explanation of why a gap exists; report what get_belief says.
 - If the data cannot answer, say so and say what is missing.
@@ -136,13 +139,18 @@ class Turn:
     model: str = ""
     latency_ms: int = 0
     tokens: int = 0
+    cost_usd: float = 0.0
     retries: int = 0
     tools_used: list[str] = field(default_factory=list)
     trace_id: str | None = None
+    trace_url: str | None = None
     guard: dict = field(default_factory=dict)
+    evidence: list = field(default_factory=list)  # tool results behind the answer (for evaluation; not sent to the page)
 
     def to_dict(self) -> dict:
-        return self.__dict__.copy()
+        d = self.__dict__.copy()
+        d.pop("evidence", None)
+        return d
 
 
 def _ids_in(text: str, looked_up: list[str], question: str = "") -> list[str]:
@@ -189,10 +197,18 @@ def answer(question: str, session_id: str = "local", history: list[dict] | None 
         turn.latency_ms = int((time.perf_counter() - t0) * 1000)
         if lf:
             turn.trace_id = lf.get_current_trace_id()
+            if os.environ.get("QA_LANGFUSE_PUBLIC_TRACES") == "1":  # shareable link without a Langfuse login
+                lf.set_current_trace_as_public()
+            try:
+                turn.trace_url = lf.get_trace_url(trace_id=turn.trace_id)
+            except Exception:  # noqa: BLE001 - a missing link must not break an answer
+                turn.trace_url = None
             _update(root, output={"answer": turn.answer, "status": turn.status, "beliefs": [b["id"] for b in turn.beliefs]})
             lf.score_current_trace(name="outcome", value=turn.status, data_type="CATEGORICAL")
             lf.score_current_trace(name="grounded", value=1 if turn.status == "answered" else 0, data_type="BOOLEAN")
             lf.score_current_trace(name="retries", value=turn.retries, data_type="NUMERIC")
+            lf.score_current_trace(name="cost_usd", value=round(turn.cost_usd, 6), data_type="NUMERIC")
+            lf.score_current_trace(name="tokens", value=turn.tokens, data_type="NUMERIC")
             if turn.guard.get("injection_score") is not None:
                 lf.score_current_trace(name="injection_score", value=float(turn.guard["injection_score"]), data_type="NUMERIC")
     if lf:
@@ -232,6 +248,7 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
             break
         turn.provider, turn.model = c.provider, c.model
         turn.tokens += c.prompt_tokens + c.completion_tokens
+        turn.cost_usd += cost_usd(c.model, c.prompt_tokens, c.completion_tokens)
         limiter.add_tokens(c.prompt_tokens + c.completion_tokens)
         calls = c.message.tool_calls or []
         reasoning = getattr(c.message, "reasoning", None)
@@ -289,6 +306,7 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
     else:
         turn.status = "answered"
     turn.answer = final.answer
+    turn.evidence = sources[1:]
     turn.beliefs = [_belief_card(b) for b in final.beliefs]
     turn.explore = _explore_link(final.explore_filters) if turn.status == "answered" else None
     turn.follow_ups = final.follow_ups
@@ -302,7 +320,9 @@ def _check_final(draft: dict, sources: list, question: str, turn: Turn) -> tuple
             ans = FinalAnswer.model_validate(draft)
             problems = check_output(ans, sources, question)
         except ValidationError as exc:
-            ans, problems = None, [f"Invalid answer: {e['msg']}" for e in exc.errors()[:3]]
+            ans, problems = None, [
+                "The answer is too long. Rewrite it in at most 100 words: the two or three facts that answer the question."
+                if e["type"] == "string_too_long" else f"Invalid answer: {e['msg']}" for e in exc.errors()[:3]]
         _update(o, output={"problems": problems})
     if not problems:
         return [], ans

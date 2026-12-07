@@ -36,6 +36,7 @@ interface Turn {
   model: string;
   latency_ms: number;
   trace_id: string | null;
+  trace_url?: string | null;
 }
 interface Health {
   ok: boolean;
@@ -317,6 +318,11 @@ function Answer({ turn, onOpen, onExplore, onAsk, busy }: { turn: Turn; onOpen: 
             <span className="font-mono">
               {turn.provider} · {turn.model.replace(/^openai\//, "")} · {(turn.latency_ms / 1000).toFixed(1)} s
             </span>
+          )}
+          {turn.trace_url && /^https?:\/\//.test(turn.trace_url) && (
+            <a href={turn.trace_url} target="_blank" rel="noreferrer noopener" className="font-mono text-steel hover:underline" data-testid="ask-trace">
+              trace ↗
+            </a>
           )}
         </div>
 

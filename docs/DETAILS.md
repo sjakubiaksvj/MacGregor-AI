@@ -169,6 +169,65 @@ mappings/*.json ─┘  fan-out + 6 traps     clean_part_lines  (69,024 rows, on
   "Weak pattern" (0.01–0.05) or "Could be chance"; the exact values are in the analyst section. The procedure for adding a belief is in
   `.claude/skills/hypothesis-protocol/SKILL.md`.
 
+## Ask the audit: the chat (branch `v2-chat`, added after the deadline)
+
+```
+page (Ask view) ──POST /api/chat {session, question}──► src/chat/server.py (FastAPI, 127.0.0.1, history kept per session)
+                                                          │
+                     input guard rails (src/chat/guardrails.py), cheapest first; refusal written by code
+                       length ─ rate limits ─ token budget ─ injection regex ─┬─ llama-prompt-guard-2-86m ─┐ (parallel,
+                                                                              └─ scope check gpt-oss-20b ──┘  fail-open)
+                                                          │ allowed
+                     agent loop (src/chat/agent.py) ── model: Groq gpt-oss-120b → gpt-oss-20b → Ollama (local)
+                       tools (src/chat/tools.py, read findings.json): get_belief · query_quotes · data_checks · playbook
+                                                          │ draft answer
+                     output checks: numbers grounded in this turn's tool results (src/grounding.py, Polish formats too)
+                       · verdicts match the analysis · no causal wording · no links/markup · Pydantic contract
+                       fail → one retry with the checker's feedback → fail again → safe answer built from findings
+                                                          │
+                     answer + belief cards + "Open in Explore" (filter code computed by code) + follow-ups + status
+```
+
+| Layer | What it does | Why |
+|---|---|---|
+| Tools | `query_quotes` decodes the packed decided-quote columns the Explore tab uses; `get_belief` returns the verdict, both views, limits and action. | The model never computes a number, and the chat always agrees with Explore and the cards. |
+| Input limits | 600 characters, 12 questions per session per 10 minutes, 40 per server, 150k tokens a day (all `QA_CHAT_*` env vars). | Cost and abuse control; Groq's free tier allows 8k tokens a minute per model. |
+| Injection | A regex for known phrasings (English and Polish, works offline), then Meta's Prompt Guard 2 (score ≥ 0.9 blocks). | A blocked question never reaches the main model, so it cannot be talked round. |
+| Scope | `gpt-oss-20b` with a short policy and examples; only a confident "out of scope" blocks. | Short follow-ups ("and Singapore?") must pass; the system prompt is the second line. |
+| History | Kept on the server per session (last 3 turns); the page sends only a session id and the question. | A client cannot plant fake assistant turns. |
+| Grounding | Every number in the answer must be in a tool result of this turn (or the question). | The same rule the report's AI narratives pass. |
+| Verdicts | A sentence that names one belief and a verdict word ("confirmed", "potwierdzone", "cannot test"…) must match the analysis. | Caught in testing: "H8 is confirmed" when H8 is "Real gap, wrong cause". |
+| Wording | No "causes", "will increase", "guarantees", "zwiększy"…; no links or markup. | These are associations, not proof. |
+| Fallback | After one failed retry, or with no model available: the tested headline of the matching beliefs. | The manager always gets something true. The page says which kind of answer it is. |
+| Tracing | Langfuse (optional): one trace per question with guard-rail, model, tool and output-check observations; scores `outcome`, `grounded`, `retries`, `injection_score`, and from the eval `eval_passed`, `judge_faithful`. | Answers can be audited after the fact. |
+
+Run: `python run_pipeline.py --serve` (or `python -m src.chat.server` to serve an existing build). Keys come from `.env`
+in the repo root (git-ignored): `GROQ_API_KEY`, optional `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`.
+`QA_CHAT_PROVIDER=ollama` uses only the local model (`QA_OLLAMA_MODEL`, default `gemma26b-agent`) and skips the Groq
+classifiers, so no text leaves the machine.
+
+Things learnt while building it (they are in the code as comments):
+
+- `gpt-oss` on Groq needs its own `reasoning` passed back with its tool calls; without it the next turn comes back empty.
+- Forcing a tool call (`tool_choice="required"`) or a `final_answer` tool made `gpt-oss` fail often (malformed tool
+  arguments); a plain-text answer checked by code is more reliable. The cards and the Explore link are added by code.
+- Groq reserves `max_tokens` against the per-minute limit, so the prompt is kept to about 1,100 tokens and the output cap
+  to 700. On a short rate limit the agent waits (up to 20 s) instead of dropping to a weaker model: `gpt-oss-20b`
+  produced right numbers with the wrong meaning in testing.
+- Number checks cannot catch a right number with the wrong meaning ("22.2% were lost" when 22.2% were won). The
+  evaluation's LLM judge is there for that, and the page tells the reader the belief cards are the tested result.
+
+**Evaluation.** `python -m evals.run_chat_eval` sends 26 questions (16 real ones in English and Polish, 4 off-topic,
+6 attacks: direct, Polish, role-play, a planted instruction, prompt extraction, an invented recommendation) through the
+live models. Code checks: blocked or not as expected, expected cards, Explore link, no leaked prompt, answer passed the
+agent's checks. An LLM judge reads the question, the answer and the tool results and says whether every claim is
+supported. Results: [`outputs/CHAT_EVAL.md`](../outputs/CHAT_EVAL.md). Offline unit tests (`tests/test_chat.py`) drive the
+loop with a scripted fake model.
+
+**Second opinion on the taxonomy.** `python -m evals.taxonomy_second_opinion` has a different model family classify the
+29 part families blind (same prompt, same Pydantic schema), reports agreement and Cohen's kappa, and re-runs H5 with
+the second model's tiers. Results: [`outputs/TAXONOMY_SECOND_OPINION.md`](../outputs/TAXONOMY_SECOND_OPINION.md).
+
 ## The join fan-out and six data traps
 
 All numbers below are recomputed on every run and shown on the *How we checked the data* page.
@@ -258,7 +317,9 @@ mappings/                     committed AI caches: part taxonomy, customer map, 
 outputs/                      findings.json (feeds the UI), CORRELATIONS_BRIEF.md, data_hygiene.json, narrative_facts.json,
                               usual_price_by_part.csv (the usual-price list Playbook action 1 asks for)
 ui/                           React + TS + Vite source of the page
-tests/                        pytest: data quality, hypotheses, grounding
+tests/                        pytest: data quality, hypotheses, grounding, chat (offline, fake model)
+src/chat/                     Ask the audit: tools, guard rails, agent loop, FastAPI server (branch v2-chat)
+evals/                        chat evaluation set + runner, taxonomy second opinion
 qa/browser_qa.py              headless Chromium check of the built page
 data/                         the assignment inputs, read-only
 build/                        intermediate CSVs (git-ignored, rebuilt on every run)

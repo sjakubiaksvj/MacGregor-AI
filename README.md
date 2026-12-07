@@ -32,6 +32,35 @@ We win **40.2%** of quotes that reached a decision.
 The four clearest levers: quote at the part's usual price, answer within 3 days, keep quotes short or give big ones an owner,
 and look closely at the Compressor line.
 
+## After the deadline: Ask the audit (branch `v2-chat`)
+
+The version submitted on 4 December is `main`. On branch `v2-chat` the report has an optional **chat**: a sales manager
+asks in plain words (English or Polish) and gets a short answer with the belief cards that answer it and a link into
+Explore with the filters set.
+
+```powershell
+python run_pipeline.py --serve --open   # report + chat on http://127.0.0.1:8765/#ask
+```
+
+- **Numbers come from code, not the model.** The model (Groq `gpt-oss-120b`; local Ollama as fallback, or
+  `QA_CHAT_PROVIDER=ollama` to keep everything on the machine) calls tools that read `findings.json`, the same data as the
+  page. Before an answer is shown, code checks that every number appears in this turn's tool results (the report's own
+  grounding check), that no belief gets a different verdict than the analysis gave, and that it makes no causal claims.
+  A failed check gets one retry with the checker's feedback, then a safe answer built from the findings.
+- **Guard rails before the model:** length limit, rate limits per session and per server, a daily token budget, an
+  injection filter (regex + `llama-prompt-guard-2`) and a scope check. A blocked question never reaches the main model.
+- **Traced** in Langfuse when keys are set: one trace per question with the guard-rail decisions, model calls, tool
+  calls and scores.
+- **Evaluated:** `python -m evals.run_chat_eval` runs 26 normal, off-topic and adversarial questions through code checks
+  and an LLM judge ([`outputs/CHAT_EVAL.md`](outputs/CHAT_EVAL.md)). `python -m evals.taxonomy_second_opinion` has a
+  second model re-classify the part families blind and re-runs H5 with its answer
+  ([`outputs/TAXONOMY_SECOND_OPINION.md`](outputs/TAXONOMY_SECOND_OPINION.md)).
+- The offline file still works by double-click; without the server the chat tab explains how to start it.
+
+Also fixed on this branch: the H10 key-account-manager model had a duplicated column ("No KAM" is exactly the
+Unclassified tier). Windows fitted it anyway and counted one degree of freedom too many; Linux refused it. The verdict is
+unchanged (p 0.00285 → 0.00158).
+
 ## How to run it
 
 You need **Python 3.11+**. Node.js is only needed to rebuild the page.
