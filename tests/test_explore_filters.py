@@ -137,3 +137,23 @@ def test_filters_over_the_budget_use_only_the_local_model(monkeypatch):
     assert seen[-1] == ["ollama"]  # over the budget: no Groq
     monkeypatch.setattr(llm, "local_up", lambda force=False: False)
     assert FL.read_filters("compressors", "t-budget-3", limiter=lim, chat_fn=fn).reason == "budget"
+
+
+def test_explore_uses_the_local_model_first_in_the_hosted_demo(monkeypatch):
+    """Laptop on (local-first): the local model maps the words, with a short timeout; otherwise the small Groq model."""
+    import dataclasses
+
+    from src.chat.config import CONFIG, Provider
+
+    local = Provider("ollama", "http://gw/v1", "k", "qwen9b-agent", 300.0)
+    big = Provider("groq", "https://api.groq.com/openai/v1", "g", "openai/gpt-oss-120b", 30.0)
+    small = Provider("groq", "https://api.groq.com/openai/v1", "g", "openai/gpt-oss-20b", 30.0)
+    monkeypatch.setattr(CONFIG.__class__, "providers", lambda self: [local, big, small])
+    first = dataclasses.replace(CONFIG, provider_order="local-first")
+    assert [p.model for p in first.filter_providers()] == ["qwen9b-agent", "openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+    groq_first = dataclasses.replace(CONFIG, provider_order="groq-first")
+    assert groq_first.filter_providers()[0].model == "openai/gpt-oss-20b"
+    monkeypatch.setattr(FL, "CONFIG", first)
+    monkeypatch.setattr(FL, "local_up", lambda force=False: True)
+    chain = FL._filter_chain(False)
+    assert chain[0].name == "ollama" and chain[0].timeout == 20.0

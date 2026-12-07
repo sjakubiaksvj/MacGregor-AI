@@ -119,6 +119,19 @@ def ollama_has(model: str) -> bool:
     return model in names or f"{model}:latest" in names
 
 
+def warm_up(model: str, timeout_s: int = 300) -> float:
+    """Load the model onto the GPU before the Space points here. A cold load takes up to a minute or more; a question
+    arriving during it would wait past the Space's per-call timeout and go to Groq instead."""
+    import json
+
+    t0 = time.time()
+    body = json.dumps({"model": model, "prompt": "", "keep_alive": "30m"}).encode()
+    req = urllib.request.Request("http://127.0.0.1:11434/api/generate", data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout_s) as r:  # noqa: S310 - local
+        r.read()
+    return time.time() - t0
+
+
 def main() -> None:
     load_env_file(ROOT / ".env")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -131,6 +144,11 @@ def main() -> None:
 
     if not ollama_has(a.model):
         raise SystemExit(f"Ollama has no model {a.model!r}: ollama pull / ollama create it first")
+    print(f"Loading {a.model} onto the GPU ...", flush=True)
+    try:
+        print(f"Model ready in {warm_up(a.model):.0f} s.", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        raise SystemExit(f"Ollama could not load {a.model}: {exc}") from None
     key = secrets.token_urlsafe(32)  # new each run, never printed
     extra = {"reasoning_effort": "none"} if a.no_think else None
 

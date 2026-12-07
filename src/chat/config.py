@@ -91,10 +91,12 @@ class ChatConfig:
 
     def filter_providers(self) -> list[Provider]:
         """Explore with AI: the smaller Groq model first. Mapping words onto filters is easy, and it keeps the main
-        model's per-minute token budget (8k on the free tier) for the chat."""
+        model's per-minute token budget (8k on the free tier) for the chat. With the local model first (hosted demo
+        with the laptop on), it maps the words too: it is free and answers in a few seconds."""
         chain = self.providers()
         small = os.environ.get("QA_GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b")
-        return sorted(chain, key=lambda p: 0 if (p.name == "groq" and p.model == small) else 1)
+        first = "ollama" if self.provider_order == "local-first" else None
+        return sorted(chain, key=lambda p: 0 if p.name == first else 1 if (p.name == "groq" and p.model == small) else 2)
 
     def providers(self) -> list[Provider]:
         groq = Provider(

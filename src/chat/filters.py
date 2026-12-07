@@ -8,6 +8,7 @@ word matching (``ui/src/lib/explore.ts parseQuery``).
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import logging
 import os
@@ -164,6 +165,19 @@ def apply(proposal: FilterProposal) -> tuple[dict[str, list[int]], list[dict], l
     return sel, understood, unknown + [w for w in proposal.ignored if isinstance(w, str)][:6]
 
 
+def _filter_chain(over_budget: bool) -> list:
+    """Providers for Explore with AI: the local model only while it answers, with a short timeout (a filter is a few
+    seconds' work; past that Groq is quicker), and no Groq once the daily budget is used up."""
+    out = []
+    for p in CONFIG.filter_providers():
+        if p.name == "ollama":
+            if local_up():
+                out.append(dataclasses.replace(p, timeout=min(p.timeout, 20.0)))
+        elif not over_budget:
+            out.append(p)
+    return out
+
+
 def read_filters(text: str, session_id: str, limiter: RateLimiter | None = None, chat_fn=chat) -> FilterResult:
     """Guard the input, ask the model, map its answer onto the closed value lists, trace it."""
     t0 = time.perf_counter()
@@ -195,8 +209,7 @@ def read_filters(text: str, session_id: str, limiter: RateLimiter | None = None,
             done = chat_fn([{"role": "system", "content": system_prompt()},
                             {"role": "user", "content": f"Request:\n<<<\n{text}\n>>>"}],
                            max_tokens=400, name="explore-filters", response_format={"type": "json_object"},
-                           providers=[p for p in CONFIG.filter_providers()
-                                      if (local_up() if p.name == "ollama" else not over)])
+                           providers=_filter_chain(over))
             res.provider, res.model = done.provider, done.model
             res.tokens = done.prompt_tokens + done.completion_tokens
             res.cost_usd = cost_usd(done.model, done.prompt_tokens, done.completion_tokens)
