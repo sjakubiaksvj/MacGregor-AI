@@ -1,5 +1,6 @@
 import NumberFlow from "@number-flow/react";
 import { useEffect, useMemo, useState } from "react";
+import { AccessGate } from "@/components/AccessGate";
 import { IconArrow, IconSearch, IconSpark } from "@/components/icons";
 import { Card } from "@/components/ui/card";
 import { VerdictChip } from "@/components/VerdictChip";
@@ -214,8 +215,8 @@ function AskBox({
         {aiOn
           ? "AI turns your words into the filters below; code checks every value against the lists, and the numbers are never the model's. Typing replaces the filters you clicked."
           : "Typing replaces the filters you clicked. Words are matched to offices, product lines, tiers, years and customer names."}
-        {locked && " The AI here turns on with the access code from the email: enter it once in Ask the audit."}
       </p>
+      {locked && <AccessGate compact />}
     </div>
   );
 }

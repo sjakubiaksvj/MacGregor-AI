@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AccessGate } from "@/components/AccessGate";
 import { LogoTile } from "@/components/Header";
 import { IconArrow, IconCheck, IconClose, ToneIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { F } from "@/data";
-import { api, forgetCode, hasQueued, newId, takeQueued, unlock, useLocked, useServer } from "@/lib/server";
+import { api, forgetCode, hasQueued, newId, takeQueued, useLocked, useServer } from "@/lib/server";
 import type { Tone } from "@/types";
 
 /**
@@ -436,48 +437,6 @@ function Answer({ turn, onOpen, onExplore, onAsk, busy }: { turn: Turn; onOpen: 
 const LOCKED_TEXT = "This demo needs the access code from the email. Enter it below; the browser remembers it.";
 
 /** Hosted demo: the AI runs behind an access code that came with the link. Asked once, then kept in this browser. */
-function AccessGate() {
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
-  return (
-    <form
-      className="rounded-3xl border border-line bg-card p-5 text-left"
-      data-testid="access-gate"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setChecking(true);
-        setError(await unlock(code));
-        setChecking(false);
-      }}
-    >
-      <p className="text-[14.5px] leading-relaxed text-ink-2">
-        The AI in this demo is behind an access code: it is in the email with the link. The report itself is open.
-      </p>
-      <div className="mt-3 flex gap-2">
-        <input
-          value={code}
-          onChange={(e) => setCode(e.target.value.slice(0, 64))}
-          placeholder="Access code"
-          aria-label="Access code"
-          data-testid="access-code"
-          autoComplete="off"
-          spellCheck={false}
-          className="h-11 min-w-0 flex-1 rounded-full border border-line bg-canvas px-5 font-mono text-[15px] text-ink outline-none placeholder:text-ink-3 focus:border-steel"
-        />
-        <Button type="submit" disabled={checking || !code.trim()} data-testid="access-unlock" className="h-11 px-5">
-          {checking ? "Checking…" : "Unlock"}
-        </Button>
-      </div>
-      {error && (
-        <p className="mt-2 text-[13.5px] text-cargo-ink" role="alert" data-testid="access-error">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
 function Offline({ down }: { down: boolean }) {
   return (
     <section className="mx-auto max-w-[680px] pt-16 text-center" data-testid="ask-offline">
