@@ -5,6 +5,11 @@ words, which hold up, which have a different cause, and which this data cannot a
 
 > All data is dummy data made up for the assignment.
 
+> **This repository is the extended version, built after the deadline.** The version submitted on 4 December is
+> [github.com/sjakubiaksvj/MacGregor](https://github.com/sjakubiaksvj/MacGregor). Same analysis and report, plus an AI
+> layer: **Ask the audit** (a grounded chat) and **Explore with AI**, with guard rails, tracing and evaluation.
+> See [After the deadline](#after-the-deadline-ask-the-audit-and-explore-with-ai).
+
 ## The result
 
 **[`MacGregor-Quote-Audit.html`](MacGregor-Quote-Audit.html)**: one file, works offline, nothing to install.
@@ -32,11 +37,12 @@ We win **40.2%** of quotes that reached a decision.
 The four clearest levers: quote at the part's usual price, answer within 3 days, keep quotes short or give big ones an owner,
 and look closely at the Compressor line.
 
-## After the deadline: Ask the audit (branch `v2-chat`)
+## After the deadline: Ask the audit and Explore with AI
 
-The version submitted on 4 December is `main`. On branch `v2-chat` the report has an optional **chat**: a sales manager
-asks in plain words (English or Polish) and gets a short answer with the belief cards that answer it and a link into
-Explore with the filters set.
+The version submitted on 4 December is [sjakubiaksvj/MacGregor](https://github.com/sjakubiaksvj/MacGregor). Here the
+report has an optional **chat**: a sales manager asks in plain words (English or Polish) and gets a short answer with the
+belief cards that answer it and a link into Explore with the filters set. Explore's search box reads a whole sentence
+into filters. Both run on a small local server; the HTML still works on its own by double-click.
 
 ### Run it yourself (about 5 minutes)
 
@@ -44,9 +50,8 @@ You need **Python 3.11+** and a language model: a **free Groq key** (https://con
 local **Ollama** (`ollama pull gpt-oss:20b`). Node.js is not needed: the built page is in the repository.
 
 ```powershell
-git clone https://github.com/sjakubiaksvj/MacGregor.git
-cd MacGregor
-git checkout v2-chat
+git clone https://github.com/sjakubiaksvj/MacGregor-AI.git
+cd MacGregor-AI
 copy .env.example .env                      # macOS/Linux: cp .env.example .env ; then paste your key after GROQ_API_KEY=
 python run_pipeline.py --skip-ui --serve --open
 ```
@@ -114,8 +119,13 @@ On macOS use `python3`. The first run creates its own `.venv` and installs what 
   explanation texts. The statistics are plain code. Every number in AI-written text is checked automatically against the
   analysis; text that fails is replaced by a fixed template. AI results are stored with the code, so every run gives the same
   report.
-- **To build it:** Claude Code (Claude Opus 5.5) wrote most of the code, tests and page from my specification. An AI reviewer
-  read the page as a sales manager would. I set the method and the verdict rules, and I checked the results.
+- **In the AI layer (this repository):** Groq `gpt-oss-120b` answers the chat and reads Explore sentences, with
+  `gpt-oss-20b` and a local Ollama model as fallbacks; `llama-prompt-guard-2` and `gpt-oss-20b` check questions before
+  they reach it. The model never produces a number: it calls tools over the findings, and code checks every answer.
+  Langfuse traces each question; an LLM judge scores the evaluation runs.
+- **To build it:** Claude Code (Claude Opus 5.5) wrote most of the code, tests and page from my specification, the AI
+  layer included. An AI reviewer read the page as a sales manager would. I set the method, the verdict rules and the
+  guard rails, and I checked the results.
 
 ## With more time
 

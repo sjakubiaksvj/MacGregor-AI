@@ -169,7 +169,7 @@ mappings/*.json ─┘  fan-out + 6 traps     clean_part_lines  (69,024 rows, on
   "Weak pattern" (0.01–0.05) or "Could be chance"; the exact values are in the analyst section. The procedure for adding a belief is in
   `.claude/skills/hypothesis-protocol/SKILL.md`.
 
-## Ask the audit: the chat (branch `v2-chat`, added after the deadline)
+## Ask the audit: the chat (added after the deadline)
 
 ```
 page (Ask view) ──POST /api/chat {session, question}──► src/chat/server.py (FastAPI, 127.0.0.1, history kept per session)
@@ -286,6 +286,8 @@ tolerance, stale caches and the shipped copy.
   - `.claude/skills/hypothesis-protocol`: how to add a belief;
   - `.claude/agents/*`: reviewer personas;
   - `.mcp.json`: a Playwright MCP server.
+- **After the deadline, the AI layer** (chat, Explore with AI, guard rails, Langfuse, evaluation, `--share`) was built
+  the same way with Claude Code, and tested live against Groq and on a fresh clone run exactly as the README says.
 - **The author set the approach in that specification** and is responsible for the verdicts: the outcome definition, the
   two grains, the raw-vs-controlled framing and the page's design direction.
 
@@ -327,7 +329,7 @@ outputs/                      findings.json (feeds the UI), CORRELATIONS_BRIEF.m
                               usual_price_by_part.csv (the usual-price list Playbook action 1 asks for)
 ui/                           React + TS + Vite source of the page
 tests/                        pytest: data quality, hypotheses, grounding, chat (offline, fake model)
-src/chat/                     Ask the audit: tools, guard rails, agent loop, FastAPI server (branch v2-chat)
+src/chat/                     Ask the audit and Explore with AI: tools, guard rails, agent loop, filters, FastAPI server
 evals/                        chat evaluation set + runner, taxonomy second opinion
 qa/browser_qa.py              headless Chromium check of the built page
 data/                         the assignment inputs, read-only
