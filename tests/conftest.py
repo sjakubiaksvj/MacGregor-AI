@@ -34,3 +34,14 @@ def findings(result):
 @pytest.fixture(scope="session")
 def hyp(findings):
     return {h["id"]: h for h in findings["hypotheses"]}
+
+
+@pytest.fixture(autouse=True)
+def _no_access_code(monkeypatch):
+    """A developer's .env may hold the hosted demo's access code; tests that want one set it themselves."""
+    import sys
+
+    server = sys.modules.get("src.chat.server")
+    if server is not None:
+        monkeypatch.setattr(server, "ACCESS_CODE", "")
+    monkeypatch.delenv("QA_ACCESS_CODE", raising=False)

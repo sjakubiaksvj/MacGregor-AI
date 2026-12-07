@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from .config import CONFIG, cost_usd, langfuse_enabled
 from .guardrails import REFUSE, RateLimiter, injection_phrase
-from .llm import NoProviderAvailable, chat
+from .llm import NoProviderAvailable, chat, local_up
 from . import tools
 
 log = logging.getLogger("ask-the-audit")
@@ -194,7 +194,7 @@ def read_filters(text: str, session_id: str, limiter: RateLimiter | None = None,
             done = chat_fn([{"role": "system", "content": system_prompt()},
                             {"role": "user", "content": f"Request:\n<<<\n{text}\n>>>"}],
                            max_tokens=400, name="explore-filters", response_format={"type": "json_object"},
-                           providers=CONFIG.filter_providers())
+                           providers=[p for p in CONFIG.filter_providers() if p.name != "ollama" or local_up()])
             res.provider, res.model = done.provider, done.model
             res.tokens = done.prompt_tokens + done.completion_tokens
             res.cost_usd = cost_usd(done.model, done.prompt_tokens, done.completion_tokens)

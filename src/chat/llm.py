@@ -41,6 +41,39 @@ class NoProviderAvailable(RuntimeError):
     pass
 
 
+_LOCAL_SEEN: dict[str, Any] = {"at": 0.0, "up": False, "url": ""}
+
+
+def local_up(force: bool = False) -> bool:
+    """Is the local model (Ollama, or the gateway in front of it) answering? Checked at most every 30 s, with a short
+    timeout, so a laptop that is off costs about 1.5 s once instead of a timeout on every question."""
+    local = next((p for p in CONFIG.providers() if p.name == "ollama"), None)
+    if local is None:
+        return False
+    now = time.time()
+    if force or now - _LOCAL_SEEN["at"] > 30 or _LOCAL_SEEN["url"] != local.base_url:
+        import urllib.request
+
+        req = urllib.request.Request(local.base_url.rstrip("/") + "/models", headers={"Authorization": f"Bearer {local.api_key}"})
+        try:
+            with urllib.request.urlopen(req, timeout=1.5) as r:  # noqa: S310 - configured URL
+                _LOCAL_SEEN["up"] = r.status == 200
+        except Exception:  # noqa: BLE001
+            _LOCAL_SEEN["up"] = False
+        _LOCAL_SEEN.update(at=now, url=local.base_url)
+    return bool(_LOCAL_SEEN["up"])
+
+
+def mark_local_down() -> None:
+    """The local model failed or timed out: skip it for the next 30 s."""
+    _LOCAL_SEEN.update(at=time.time(), up=False)
+
+
+def usable_providers() -> list[Provider]:
+    """The configured chain without a local model that is not answering right now."""
+    return [p for p in CONFIG.providers() if p.name != "ollama" or local_up()]
+
+
 def _is_fallback_error(exc: Exception) -> bool:
     """Errors where trying the next provider makes sense: rate limits, timeouts, connection and server errors."""
     import openai
@@ -116,6 +149,11 @@ def chat(messages: list[dict], *, tools: list[dict] | None = None, tool_choice: 
                     continue
                 if _is_fallback_error(exc) or _is_bad_tool_call(exc):
                     log.warning("provider %s failed (%s), trying the next one", p.name, type(exc).__name__)
+                    import openai
+
+                    # unreachable or too slow: skip it for a while; "busy" (503, another visitor) is not a reason
+                    if p.name == "ollama" and isinstance(exc, (openai.APIConnectionError, openai.APITimeoutError)):
+                        mark_local_down()
                     errors.append(f"{p.name}: {type(exc).__name__}")
                     break
                 raise

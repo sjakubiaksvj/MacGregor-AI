@@ -9,6 +9,7 @@ so a client cannot plant fake assistant turns in the history.
 """
 from __future__ import annotations
 
+import hmac
 import logging
 import os
 import threading
@@ -20,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from ..paths import APP_FILENAME, ROOT
-from . import agent, filters
+from . import agent, filters, llm
 from .config import CONFIG, langfuse_enabled
 from .guardrails import LIMITER, REFUSE, RateLimiter
 
@@ -43,6 +44,28 @@ IP_FILTERS = RateLimiter(session_limit=int(os.environ.get("QA_FILTERS_PER_IP", "
 TRUST_FORWARDED = os.environ.get("QA_TRUST_FORWARDED_FOR") == "1"
 # Where the page may be shown in a frame (the Space page frames the app); by default only by itself.
 FRAME_ANCESTORS = os.environ.get("QA_FRAME_ANCESTORS", "").strip()
+
+
+# Optional access code for a public link (the hosted demo, where the chat may run on the owner's laptop): the report
+# stays open, the AI endpoints want the code in the X-Access-Code header. Wrong codes are limited per address.
+ACCESS_CODE = os.environ.get("QA_ACCESS_CODE", "").strip()
+CODE_FAILS = RateLimiter(session_limit=8, global_limit=10**9, window_s=900, daily_tokens=10**12)
+LOCKED = ("This demo needs the access code from the email. Enter it once above the chat; the browser remembers it.")
+
+
+def access_denied(request: Request) -> JSONResponse | None:
+    """None when the request may use the AI endpoints, else the 401/429 response to send."""
+    if not ACCESS_CODE:
+        return None
+    direct = not (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for"))
+    if direct and request.client and request.client.host in ("127.0.0.1", "::1"):
+        return None  # the owner on this computer; through a tunnel or a proxy the code is asked
+    given = request.headers.get("x-access-code", "").strip()
+    if given and hmac.compare_digest(given.encode(), ACCESS_CODE.encode()):
+        return None
+    if CODE_FAILS.check(client_ip(request)):  # too many wrong codes from this address
+        return JSONResponse({"status": "blocked", "reason": "access_code_limit", "answer": REFUSE["rate_limited"]}, status_code=429)
+    return JSONResponse({"status": "blocked", "reason": "access_code", "answer": LOCKED}, status_code=401)
 
 
 def client_ip(request: Request) -> str:
@@ -97,27 +120,12 @@ def index():
     return FileResponse(ROOT / APP_FILENAME, media_type="text/html")
 
 
-_OLLAMA_SEEN: dict[str, float | bool] = {"at": 0.0, "up": False}
-
-
 def ollama_up() -> bool:
-    """Is a local Ollama answering? Checked at most every 30 s, so the page does not offer a chat with no model behind it."""
-    now = time.time()
-    if now - float(_OLLAMA_SEEN["at"]) > 30:
-        import urllib.request
-
-        url = os.environ.get("QA_OLLAMA_URL", "http://127.0.0.1:11434/v1").rstrip("/") + "/models"
-        try:
-            with urllib.request.urlopen(url, timeout=1.5) as r:  # noqa: S310 - local, fixed URL
-                _OLLAMA_SEEN["up"] = r.status == 200
-        except Exception:  # noqa: BLE001
-            _OLLAMA_SEEN["up"] = False
-        _OLLAMA_SEEN["at"] = now
-    return bool(_OLLAMA_SEEN["up"])
+    return llm.local_up()
 
 
 def usable_providers():
-    return [p for p in CONFIG.providers() if p.name != "ollama" or ollama_up()]
+    return llm.usable_providers()
 
 
 @app.get("/api/health")
@@ -131,7 +139,15 @@ def health():
         "limits": {"max_chars": CONFIG.max_chars, "per_session": CONFIG.session_limit, "window_minutes": CONFIG.window_s // 60},
         "tokens_today": LIMITER.tokens_today,
         "daily_token_budget": CONFIG.daily_token_budget,
+        "access": "code" if ACCESS_CODE else "open",
     }
+
+
+@app.get("/api/access")
+def access(request: Request):
+    """Lets the page check a code before it stores it."""
+    denied = access_denied(request)
+    return denied or {"ok": True}
 
 
 class FilterRequest(BaseModel):
@@ -142,6 +158,9 @@ class FilterRequest(BaseModel):
 @app.post("/api/filters")
 def explore_filters(req: FilterRequest, request: Request):
     """Explore with AI: a sentence -> filters from the closed lists of Explore values."""
+    denied = access_denied(request)
+    if denied:
+        return denied
     limited = IP_FILTERS.check(client_ip(request))
     if limited:
         res = filters.FilterResult(status="blocked", reason=limited, refusal=REFUSE[limited])
@@ -154,6 +173,9 @@ def explore_filters(req: FilterRequest, request: Request):
 @app.post("/api/chat")
 def chat(req: ChatRequest, request: Request):
     t0 = time.perf_counter()
+    denied = access_denied(request)
+    if denied:
+        return denied
     limited = IP_CHAT.check(client_ip(request))
     if limited:
         turn = agent.Turn(answer=REFUSE[limited], status="blocked", reason=limited)

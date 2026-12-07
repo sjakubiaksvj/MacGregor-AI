@@ -7,6 +7,7 @@ injection score), so a dashboard can show how often answers are blocked, retried
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import logging
 import os
@@ -20,10 +21,10 @@ from pydantic import ValidationError
 from . import tools as T
 from .config import CONFIG, cost_usd, langfuse_enabled
 from .guardrails import LIMITER, FinalAnswer, RateLimiter, check_input, check_output
-from .llm import NoProviderAvailable, chat
+from .llm import NoProviderAvailable, chat, usable_providers
 
 log = logging.getLogger(__name__)
-PROMPT_VERSION = "ask-v1"
+PROMPT_VERSION = "ask-v2"
 
 
 def system_prompt() -> str:
@@ -36,6 +37,8 @@ How to work
   data_checks() for data quality and method; playbook() for what to do. Call several tools if needed.
 - "Where do we win / lose most?" (optionally inside a slice): call top_segments(focus, filters), name the top two or
   three segments with their win rate and quotes, and the belief in tested_by when there is one.
+- "Which office / product / tier is best or worst (for X)?": query_quotes(filters for X, group_by that dimension) and
+  name the top and bottom groups with their own win rates. Do not subtract rates yourself: quote both.
 - "Why" about a slice (an office, region, product, customer): query the slice, then break it down with group_by
   (product, price, days or lines) and name where it sits below the overall rate. Point to the belief that tests it.
 - Then reply with the answer text. The page adds the cards of the beliefs you name or look up (say "H3"), an "Open in
@@ -121,9 +124,19 @@ def fallback_answer(question: str, hint_ids: list[str]) -> FinalAnswer:
     if ids:
         text = "I could not write a checked answer, so here is what the tested analysis says:\n" + "\n".join(
             f"{i} ({T.beliefs()[i]['verdict']}): {T.beliefs()[i]['headline']}" for i in ids)
+    elif _LIST_Q.search(question):  # "which beliefs are myths / confirmed?": the verdict list, straight from the findings
+        by: dict[str, list[str]] = {}
+        for hid, b in T.beliefs().items():
+            by.setdefault(b["verdict"], []).append(hid)
+        text = "I could not write a checked answer, so here are the tested verdicts:\n" + "\n".join(
+            f"{v}: {', '.join(hs)}" for v, hs in by.items())
     else:
         text = "I could not write a checked answer to that. Try asking about one belief, for example price, speed or compressors."
     return FinalAnswer(answer=text[: CONFIG.max_answer_chars], beliefs=ids)
+
+
+_LIST_Q = re.compile(r"\b(which|what|list|all)\b.{0,30}\b(beliefs?|myths?|verdicts?)\b|\b(które|jakie|wszystkie)\b.{0,30}"
+                     r"\b(przekona\w*|mit\w*|werdykt\w*|hipotez\w*)", re.IGNORECASE)
 
 
 # ---------------------------------------------------------------------------
@@ -234,15 +247,17 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
     messages.append({"role": "user", "content": question})
 
     sources: list = [{"catalogue": T.catalogue(), "dimensions": T.dimensions_text(), "baseline": T.findings()["meta"]["baseline_win_rate"],
-                      "decided": T.findings()["meta"]["decided_quotes"]}]
+                      "decided": T.findings()["meta"]["decided_quotes"], "beliefs_tested": len(T.beliefs())}]
     turn = Turn(answer="", guard=guard_info)
     looked_up: list[str] = []  # belief ids the model fetched with get_belief
     last_filters: dict | None = None  # filters of the last query_quotes call (for "Open in Explore")
     final: FinalAnswer | None = None
+    local_spent, local_off = 0.0, False  # time the local model used in this answer; True once it failed or ran out
 
     for _round in range(CONFIG.max_rounds):
+        chain = _round_providers(local_spent, local_off) if chat_fn is chat else None
         try:
-            c = chat_fn(messages, tools=T.TOOL_SCHEMAS, tool_choice="auto")
+            c = chat_fn(messages, tools=T.TOOL_SCHEMAS, tool_choice="auto", **({"providers": chain} if chain is not None else {}))
         except NoProviderAvailable as exc:
             turn.reason = f"no model available ({exc})"
             break
@@ -253,11 +268,21 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
         turn.provider, turn.model = c.provider, c.model
         turn.tokens += c.prompt_tokens + c.completion_tokens
         turn.cost_usd += cost_usd(c.model, c.prompt_tokens, c.completion_tokens)
-        limiter.add_tokens(c.prompt_tokens + c.completion_tokens)
+        if c.provider == "ollama":
+            local_spent += c.latency_ms / 1000
+        else:
+            limiter.add_tokens(c.prompt_tokens + c.completion_tokens)  # the daily budget is the Groq free tier's
+            local_off = local_off or bool(chain and chain[0].name == "ollama")  # the local model was first and failed
         calls = c.message.tool_calls or []
         reasoning = getattr(c.message, "reasoning", None)
         if not calls:
             text = clean_text(c.message.content or "")
+            if not text.strip():
+                # small local models sometimes stop after the tool result with nothing written: ask once more,
+                # without counting it as a rejected answer (max_rounds still bounds the loop)
+                messages.append({"role": "user", "content": "Write the answer now: two or three short sentences in the "
+                                 "language of the question, copying the numbers from the tool results above."})
+                continue
             if not turn.tools_used and _round == 0 and re.search(r"\d", text):
                 # numbers without any tool call cannot be grounded: ask for the tools first
                 messages.append({"role": "assistant", "content": text})
@@ -317,6 +342,23 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
     turn.explore = _explore_link(final.explore_filters) if turn.status == "answered" else None
     turn.follow_ups = final.follow_ups
     return turn
+
+
+def _round_providers(local_spent: float, local_off: bool) -> list:
+    """Providers for the next model call. With the local model first (hosted demo), it gets QA_LOCAL_BUDGET_S for the whole
+    answer and QA_LOCAL_CALL_TIMEOUT_S per call; after that, or once it failed, the rest of the answer goes to Groq."""
+    chain = usable_providers()
+    if CONFIG.provider_order != "local-first":
+        return chain
+    out = []
+    for p in chain:
+        if p.name == "ollama":
+            left = CONFIG.local_budget_s - local_spent
+            if local_off or left < 5:
+                continue
+            p = dataclasses.replace(p, timeout=min(CONFIG.local_call_timeout_s, left))
+        out.append(p)
+    return out
 
 
 def _check_final(draft: dict, sources: list, question: str, turn: Turn) -> tuple[list[str], FinalAnswer | None]:

@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 from src.chat.config import load_env_file  # noqa: E402  (reads .env without overriding the environment)
 
 GITHUB_REPO = "sjakubiaksvj/MacGregor-AI"
-SECRETS = ("GROQ_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
+SECRETS = ("GROQ_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "QA_ACCESS_CODE")
 VARIABLES = ("LANGFUSE_BASE_URL",)
 
 

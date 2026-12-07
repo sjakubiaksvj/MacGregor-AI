@@ -20,7 +20,7 @@ import {
   tally2,
 } from "@/lib/explore";
 import { num } from "@/lib/format";
-import { newId, useServer } from "@/lib/server";
+import { api, forgetCode, newId, useLocked, useServer } from "@/lib/server";
 import { cn } from "@/lib/utils";
 
 const BASE = F.meta.baseline_win_rate;
@@ -76,6 +76,7 @@ function AskBox({
   ai,
   note,
   aiOn,
+  locked,
   busy,
   run,
   onAskChat,
@@ -86,6 +87,7 @@ function AskBox({
   ai: AiRead | null;
   note: string | null;
   aiOn: boolean;
+  locked?: boolean;
   busy: boolean;
   run: (text: string) => void;
   onAskChat?: (q: string) => void;
@@ -212,6 +214,7 @@ function AskBox({
         {aiOn
           ? "AI turns your words into the filters below; code checks every value against the lists, and the numbers are never the model's. Typing replaces the filters you clicked."
           : "Typing replaces the filters you clicked. Words are matched to offices, product lines, tiers, years and customer names."}
+        {locked && " The AI here turns on with the access code from the email: enter it once in Ask the audit."}
       </p>
     </div>
   );
@@ -687,8 +690,9 @@ export function Explore({
   const [ai, setAi] = useState<AiRead | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [conn] = useServer();
-  const aiOn = conn === "ready";
+  const [conn, health] = useServer();
+  const locked = useLocked(health);
+  const aiOn = conn === "ready" && !locked;
   const matchWords = (text: string) => {
     const p = parseQuery(text);
     setLast(p);
@@ -701,11 +705,12 @@ export function Explore({
     if (!aiOn || !text.trim()) return matchWords(text);
     setBusy(true);
     try {
-      const r = await fetch("api/filters", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: SID, text }),
-      });
+      const r = await api("api/filters", { session_id: SID, text });
+      if (r.status === 401) {
+        forgetCode();
+        setNote("The AI here needs the access code again (enter it in Ask the audit), so the words were matched directly.");
+        return matchWords(text);
+      }
       const res = (await r.json()) as AiRead;
       if (res.status === "ok") {
         setAi(res);
@@ -742,7 +747,7 @@ export function Explore({
               Pick your office, product line or customers and every chart below updates. Click any bar to filter by it; click it again to undo.
             </p>
           </div>
-          <AskBox q={q} setQ={setQ} last={last} ai={ai} note={note} aiOn={aiOn} busy={busy} run={run} onAskChat={onAskChat} />
+          <AskBox q={q} setQ={setQ} last={last} ai={ai} note={note} aiOn={aiOn} locked={conn === "ready" && locked} busy={busy} run={run} onAskChat={onAskChat} />
         </div>
       </section>
 

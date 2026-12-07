@@ -30,6 +30,7 @@ mappings/*.json ─┘   (6 traps fixed)      clean_part_lines (69,024)  ├─�
 | `ui/` | React + TS + Vite + Tailwind, inlined into a single HTML by vite-plugin-singlefile. |
 | `run_pipeline.py` | Clean → evaluate → test hooks → UI build → copy HTML to repo root (and Desktop with `--desktop`); `--serve` starts the chat server. |
 | `src/chat/` | Ask the audit and Explore with AI: `filters.py` (sentence → Explore filters, every value checked against the closed lists), `tools.py` (deterministic tools over findings.json), `guardrails.py` (input/output checks, limits), `agent.py` (loop, fallback, Langfuse), `llm.py` (Groq/Ollama OpenAI-compatible chain), `server.py` (FastAPI on 127.0.0.1). |
+| `deploy/` | `huggingface/` (Space: Dockerfile + deploy.py), `local_model/` (gateway in front of Ollama + `share.py`: tunnel, Space points at the laptop first, Groq when it is off). |
 | `evals/` | `run_chat_eval.py` (26 cases, code checks + LLM judge), `taxonomy_second_opinion.py` (second model on the part taxonomy, H5 sensitivity). |
 
 ## Data rules (do not break)
