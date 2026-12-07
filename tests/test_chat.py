@@ -307,3 +307,28 @@ def test_hosted_behind_a_proxy(monkeypatch):
     assert r.status_code == 200
     assert "frame-ancestors 'self' https://huggingface.co" in r.headers["content-security-policy"]
     assert "x-frame-options" not in r.headers
+
+
+def test_top_segments_ranks_by_code():
+    best, worst = T.top_segments("best"), T.top_segments("worst")
+    b, w = [s["win_rate_pct"] for s in best["segments"]], [s["win_rate_pct"] for s in worst["segments"]]
+    assert b == sorted(b, reverse=True) and w == sorted(w) and b[0] > best["win_rate_pct"] > w[0]
+    assert all(s["quotes"] >= T.TOP_MIN_N for s in best["segments"] + worst["segments"])
+    # a compressor segment points to the belief that tests it; another product line does not
+    comp = [s for s in worst["segments"] if "Compressors" in s["segment"]]
+    assert comp and all(s["tested_by"]["belief"] == "H11" for s in comp)
+    assert T.top_segments("lose")["focus"] == "where we win least"
+    inside = T.top_segments("worst", {"office": ["M03"]})
+    assert all(s["filters"]["office"] == ["M03 · Middle East"] for s in inside["segments"])
+    assert not any(s["segment"].startswith("Sales office") for s in inside["segments"])
+
+
+def test_agent_uses_top_segments_for_where_we_win():
+    seg = T.top_segments("best")["segments"][0]
+    fn = scripted(
+        _completion(calls=[_call("top_segments", {"focus": "best"})]),
+        _completion(f"We win most with {seg['segment'].split(': ')[-1]}: {seg['win_rate_pct']}% of {seg['quotes']:,} quotes."),
+    )
+    t = agent.answer("Where do we win?", "sess-test", limiter=limiter(), chat_fn=fn, use_classifiers=False)
+    assert t.status == "answered", t.reason
+    assert "top_segments" in t.tools_used and t.explore and t.explore["code"]

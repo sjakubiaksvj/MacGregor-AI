@@ -34,6 +34,8 @@ spare-parts quotes are won or lost. Your readers are regional sales managers wit
 How to work
 - Use the tools. When the question is about a belief, call get_belief for it first. get_belief(id) for a belief's tested result; query_quotes(filters, group_by) for win rates of a slice;
   data_checks() for data quality and method; playbook() for what to do. Call several tools if needed.
+- "Where do we win / lose most?" (optionally inside a slice): call top_segments(focus, filters), name the top two or
+  three segments with their win rate and quotes, and the belief in tested_by when there is one.
 - "Why" about a slice (an office, region, product, customer): query the slice, then break it down with group_by
   (product, price, days or lines) and name where it sits below the overall rate. Point to the belief that tests it.
 - Then reply with the answer text. The page adds the cards of the beliefs you name or look up (say "H3"), an "Open in
@@ -297,6 +299,8 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
                     looked_up.append(result["id"])
                 if name == "query_quotes" and args.get("filters") and result.get("explore_code"):
                     last_filters = args["filters"]
+                if name == "top_segments" and result.get("segments"):
+                    last_filters = result["segments"][0]["filters"]
             else:
                 result = {"error": f"unknown tool {name}"}
             messages.append({"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result, ensure_ascii=False)})

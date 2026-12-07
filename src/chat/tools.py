@@ -261,7 +261,66 @@ def playbook() -> dict:
     return {"actions": [{k: a.get(k) for k in ("rank", "lever", "do", "evidence", "refs", "owner")} for a in findings()["playbook"]]}
 
 
-TOOLS = {"query_quotes": query_quotes, "get_belief": get_belief, "data_checks": data_checks, "playbook": playbook}
+TOP_MIN_N = 150  # a segment must have this many decided quotes to be named as a best or worst place
+
+
+def top_segments(focus: str = "best", filters: dict[str, Any] | None = None, k: int = 4) -> dict:
+    """Where we win most (focus="best") or least ("worst"): every single value of every dimension, plus office x product
+    pairs, inside the optional ``filters``; groups under TOP_MIN_N quotes are left out. Code ranks; nothing is estimated."""
+    focus = "worst" if str(focus).lower().startswith(("worst", "lose", "low", "weak")) else "best"
+    k = max(1, min(int(k or 4), 6))
+    ex = explore()
+    sel, unknown = resolve_filters(filters)
+    won = ex.cols["won"]
+    rows = [i for i in range(ex.n) if all(ex.cols[key][i] in set(idx) for key, idx in sel.items())]
+    if not rows:
+        return {"selection": describe(sel), "quotes": 0, "segments": [], "not_understood": unknown}
+    base = sum(won[i] for i in rows) / len(rows)
+    by_key = {d["key"]: d for d in ex.dims}
+
+    def tested_by(keys_vals: list[tuple[str, int]]) -> dict | None:
+        for key, j in keys_vals:
+            b = by_key[key].get("belief")
+            if b and not (key == "product" and by_key[key]["values"][j] != "Compressors"):
+                h = beliefs()[b]
+                return {"belief": b, "verdict": h["verdict"]}
+        return None
+
+    cands = []
+    free = [d["key"] for d in ex.dims if d["key"] not in sel]
+    groups: list[list[tuple[str, int]]] = [[(key, j)] for key in free for j in range(len(by_key[key]["values"]))]
+    if "office" in free and "product" in free:
+        groups += [[("office", a), ("product", b)] for a in range(len(by_key["office"]["values"]))
+                   for b in range(len(by_key["product"]["values"]))]
+    for g in groups:
+        gi = [i for i in rows if all(ex.cols[key][i] == j for key, j in g)]
+        if len(gi) < TOP_MIN_N:
+            continue
+        gw = sum(won[i] for i in gi)
+        words = {key: [by_key[key]["values"][j]] for key, j in g}
+        cands.append({
+            "segment": " + ".join(f"{by_key[key]['label']}: {by_key[key]['values'][j]}" for key, j in g),
+            "quotes": len(gi), "won": gw, "win_rate_pct": pct(gw / len(gi)),
+            "points_vs_selection": round(abs(gw / len(gi) - base) * 100, 1),
+            "filters": {**{key: [by_key[key]["values"][j] for j in idx] for key, idx in sel.items() if key != "account"},
+                        **words},
+            "tested_by": tested_by(g),
+        })
+    cands.sort(key=lambda c: c["win_rate_pct"], reverse=(focus == "best"))
+    out = {
+        "focus": "where we win most" if focus == "best" else "where we win least",
+        "selection": describe(sel), "quotes": len(rows), "win_rate_pct": pct(base),
+        "segments": cands[:k],
+        "note": f"Groups with at least {TOP_MIN_N} decided quotes. Simple win rates show where to look, not why; "
+                "tested_by names the belief that checks this pattern like for like.",
+    }
+    if unknown:
+        out["not_understood"] = unknown
+    return out
+
+
+TOOLS = {"query_quotes": query_quotes, "get_belief": get_belief, "data_checks": data_checks, "playbook": playbook,
+         "top_segments": top_segments}
 
 
 def catalogue() -> str:
@@ -300,6 +359,23 @@ TOOL_SCHEMAS: list[dict] = [
                                 "additionalProperties": {"type": "array", "items": {"type": "string"}}},
                     "group_by": {"type": ["string", "null"], "description": "Optional dimension key to split by."},
                 },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "top_segments",
+            "description": ("Where we win most (focus best) or least (focus worst): the highest or lowest win rates over "
+                            "every dimension value and office x product pair, optionally inside filters."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "focus": {"type": "string", "enum": ["best", "worst"]},
+                    "filters": {"type": ["object", "null"], "description": "Optional slice to look inside, as in query_quotes.",
+                                "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+                },
+                "required": ["focus"],
             },
         },
     },
