@@ -38,9 +38,27 @@ The version submitted on 4 December is `main`. On branch `v2-chat` the report ha
 asks in plain words (English or Polish) and gets a short answer with the belief cards that answer it and a link into
 Explore with the filters set.
 
+### Run it yourself (about 5 minutes)
+
+You need **Python 3.11+** and a language model: a **free Groq key** (https://console.groq.com/keys, no card) or a
+local **Ollama** (`ollama pull gpt-oss:20b`). Node.js is not needed: the built page is in the repository.
+
 ```powershell
-python run_pipeline.py --serve --open   # report + chat on http://127.0.0.1:8765/#ask
+git clone https://github.com/sjakubiaksvj/MacGregor.git
+cd MacGregor
+git checkout v2-chat
+copy .env.example .env                      # macOS/Linux: cp .env.example .env ; then paste your key after GROQ_API_KEY=
+python run_pipeline.py --skip-ui --serve --open
 ```
+
+The first run creates `.venv` and installs the packages (about a minute), recomputes the statistics, then opens
+http://127.0.0.1:8765/#ask. Without a key or Ollama the whole report still works; the Ask view says what is missing.
+`QA_CHAT_PROVIDER=ollama` in `.env` keeps every question on the computer.
+
+**Share it with a link instead:** `python run_pipeline.py --skip-ui --share` (needs
+[`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)) prints a
+temporary `https://….trycloudflare.com` address that anyone can open while the command runs. The keys stay on the
+machine that runs it; visitors only get the page and the answers, under the same limits (plus a limit per visitor).
 
 - **Numbers come from code, not the model.** The model (Groq `gpt-oss-120b`; local Ollama as fallback, or
   `QA_CHAT_PROVIDER=ollama` to keep everything on the machine) calls tools that read `findings.json`, the same data as the
@@ -72,7 +90,7 @@ You need **Python 3.11+**. Node.js is only needed to rebuild the page.
 ```powershell
 python run_pipeline.py            # rebuild the report
 python run_pipeline.py --desktop  # also copy it to the Desktop with the app shortcut
-python run_pipeline.py --test     # run the 88 tests first
+python run_pipeline.py --test     # run the 134 tests first
 ```
 
 On macOS use `python3`. The first run creates its own `.venv` and installs what it needs.

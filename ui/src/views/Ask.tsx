@@ -432,16 +432,33 @@ function Offline({ down }: { down: boolean }) {
       </h1>
       <p className="mt-3 text-[15.5px] leading-relaxed text-ink-2">
         {down
-          ? "The assistant's server is running but has no language model configured."
+          ? "The server is running, but it has no language model yet. Everything else in the report works."
           : "The assistant needs a small local server; this copy of the report was opened as a file, so everything else works but the chat is off."}
       </p>
       <div className="mt-6 rounded-3xl border border-line bg-card p-5 text-left">
-        <p className="text-[14px] text-ink-2">Start it from the project folder:</p>
-        <pre className="mt-2 overflow-x-auto rounded-xl bg-canvas px-4 py-3 font-mono text-[13px] text-ink">python run_pipeline.py --serve</pre>
-        <p className="mt-3 text-[13px] leading-relaxed text-ink-3">
-          It uses Groq when <code className="font-mono">GROQ_API_KEY</code> is set and a local Ollama model otherwise
-          (<code className="font-mono">QA_CHAT_PROVIDER=ollama</code> keeps every question on this computer).
-        </p>
+        {down ? (
+          <>
+            <p className="text-[14px] text-ink-2">Give it a model, then restart the server:</p>
+            <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[13.5px] leading-relaxed text-ink-2">
+              <li>
+                Copy <code className="font-mono">.env.example</code> to <code className="font-mono">.env</code> and paste a free Groq key
+                (console.groq.com/keys) after <code className="font-mono">GROQ_API_KEY=</code>, or
+              </li>
+              <li>
+                install Ollama and run <code className="font-mono">ollama pull gpt-oss:20b</code> (everything stays on this computer).
+              </li>
+            </ol>
+          </>
+        ) : (
+          <>
+            <p className="text-[14px] text-ink-2">Start it from the project folder:</p>
+            <pre className="mt-2 overflow-x-auto rounded-xl bg-canvas px-4 py-3 font-mono text-[13px] text-ink">python run_pipeline.py --skip-ui --serve --open</pre>
+            <p className="mt-3 text-[13px] leading-relaxed text-ink-3">
+              It needs a model: a free Groq key in <code className="font-mono">.env</code> (see <code className="font-mono">.env.example</code>) or a
+              local Ollama model (<code className="font-mono">QA_CHAT_PROVIDER=ollama</code> keeps every question on this computer).
+            </p>
+          </>
+        )}
       </div>
     </section>
   );

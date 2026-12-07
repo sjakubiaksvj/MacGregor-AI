@@ -267,3 +267,22 @@ def test_cards_include_the_belief_the_question_is_about():
     )
     t = agent.answer("Do compressors really lose more?", "sess-test", limiter=limiter(), chat_fn=fn, use_classifiers=False)
     assert "H11" in [b["id"] for b in t.beliefs]
+
+
+def test_server_limits_each_visitor_address(monkeypatch):
+    """Behind a shared link a new session id per question must not get around the limit: Cloudflare's visitor IP counts."""
+    from fastapi.testclient import TestClient
+
+    from src.chat import server
+
+    monkeypatch.setattr(server.agent, "answer", lambda message, session_id, history: agent.Turn(answer="ok", status="answered"))
+    monkeypatch.setattr(server, "IP_CHAT", G.RateLimiter(session_limit=2, global_limit=10**9, window_s=600, daily_tokens=10**12))
+    c = TestClient(server.app)
+    ip = {"CF-Connecting-IP": "203.0.113.7"}
+    for i in range(2):
+        assert c.post("/api/chat", json={"session_id": f"visitor{i}x", "message": "q"}, headers=ip).status_code == 200
+    r = c.post("/api/chat", json={"session_id": "visitor9x", "message": "q"}, headers=ip)
+    assert r.status_code == 429 and r.json()["status"] == "blocked"
+    other = {"CF-Connecting-IP": "198.51.100.1"}
+    assert c.post("/api/chat", json={"session_id": "visitor9x", "message": "q"}, headers=other).status_code == 200
+    assert c.get("/openapi.json").status_code == 404

@@ -8,6 +8,7 @@
     python run_pipeline.py --refresh-ai # regenerate the Claude caches (needs ANTHROPIC_API_KEY)
     python run_pipeline.py --skip-ui    # statistics only; reuse the last HTML build
     python run_pipeline.py --serve      # build, then serve the report with the "Ask the audit" chat on 127.0.0.1:8765
+    python run_pipeline.py --share      # serve, and share it through a temporary public https link (Cloudflare Tunnel)
 
 Without uv and without the Python packages, the script creates ``.venv``,
 installs ``requirements.txt`` into it and re-runs itself there.
@@ -16,9 +17,11 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -223,6 +226,7 @@ def main() -> None:
     ap.add_argument("--refresh-ai", action="store_true", help="regenerate Claude caches (needs ANTHROPIC_API_KEY)")
     ap.add_argument("--skip-ui", action="store_true", help="skip the npm build and reuse the last HTML")
     ap.add_argument("--serve", action="store_true", help="serve the report with the 'Ask the audit' chat on http://127.0.0.1:8765")
+    ap.add_argument("--share", action="store_true", help="--serve, plus a temporary public https link (needs cloudflared)")
     args = ap.parse_args()
 
     ensure_python_env()
@@ -248,13 +252,13 @@ def main() -> None:
     print(f"\nReport: {target}")
     print("Analyst brief: outputs/CORRELATIONS_BRIEF.md · findings: outputs/findings.json")
     print(f"Total {time.perf_counter() - t0:.1f}s")
-    if args.serve:
-        serve(args.open)
+    if args.serve or args.share:
+        serve(args.open, share=args.share)
     elif args.open:
         open_file(target)
 
 
-def serve(open_browser: bool) -> None:
+def serve(open_browser: bool, share: bool = False) -> None:
     """Start the local chat server (src/chat/server.py); the page finds it and switches the Ask view on."""
     for mod in ("fastapi", "uvicorn", "openai"):
         try:
@@ -263,9 +267,40 @@ def serve(open_browser: bool) -> None:
             raise SystemExit("The chat needs fastapi, uvicorn and openai: pip install -r requirements.txt") from None
     from src.chat import server
 
+    tunnel = start_tunnel(server.PORT) if share else None
     if open_browser:
         webbrowser.open(f"http://{server.HOST}:{server.PORT}/#ask")
-    server.main()
+    try:
+        server.main()
+    finally:
+        if tunnel is not None:
+            tunnel.terminate()
+
+
+def start_tunnel(port: int) -> subprocess.Popen:
+    """A Cloudflare quick tunnel: a temporary https://….trycloudflare.com address that forwards to this machine only while
+    this command runs. No account needed. The API keys stay here; visitors only see the page and its answers."""
+    exe = shutil.which("cloudflared") or next(
+        (str(p) for p in (Path.home() / ".local/bin/cloudflared", Path.home() / "bin/cloudflared") if p.is_file()), None)
+    if not exe:
+        raise SystemExit(
+            "--share needs cloudflared: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/\n"
+            "(Windows: winget install --id Cloudflare.cloudflared · macOS: brew install cloudflared)")
+    proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+
+    def watch() -> None:
+        shown = False
+        for line in proc.stdout:  # type: ignore[union-attr]
+            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+            if m and not shown:
+                shown = True
+                print(f"\n  Share this link (works while this command runs): {m.group(0)}/#ask\n"
+                      f"  Explore with AI: {m.group(0)}/#explore\n", flush=True)
+
+    threading.Thread(target=watch, daemon=True).start()
+    print("Opening a public link through Cloudflare Tunnel ...", flush=True)
+    return proc
 
 
 if __name__ == "__main__":

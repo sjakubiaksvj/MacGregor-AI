@@ -110,7 +110,7 @@ rebuild takes about 20–30 seconds after the first `npm ci`.
 **Tests and browser QA**
 
 ```bash
-python -m pytest                          # 88 tests: data quality, every belief, grounding of AI copy
+python -m pytest                          # 134 tests: data quality, every belief, grounding of AI copy, chat, Explore with AI
 python -m playwright install chromium     # once
 python qa/browser_qa.py                   # headless Chromium over file://, screenshots to qa/screenshots/
 ```
@@ -203,7 +203,7 @@ page (Ask view) ──POST /api/chat {session, question}──► src/chat/serve
 
 Run: `python run_pipeline.py --serve` (or `python -m src.chat.server` to serve an existing build). Keys come from `.env`
 in the repo root (git-ignored): `GROQ_API_KEY`, optional `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`.
-`QA_CHAT_PROVIDER=ollama` uses only the local model (`QA_OLLAMA_MODEL`, default `gemma26b-agent`) and skips the Groq
+`QA_CHAT_PROVIDER=ollama` uses only the local model (`QA_OLLAMA_MODEL`, default `gpt-oss:20b`) and skips the Groq
 classifiers, so no text leaves the machine.
 
 Things learnt while building it (they are in the code as comments):

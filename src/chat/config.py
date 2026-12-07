@@ -94,7 +94,7 @@ class ChatConfig:
             name="ollama",
             base_url=os.environ.get("QA_OLLAMA_URL", "http://127.0.0.1:11434/v1"),
             api_key="ollama",
-            model=os.environ.get("QA_OLLAMA_MODEL", "gemma26b-agent"),
+            model=os.environ.get("QA_OLLAMA_MODEL", "gpt-oss:20b"),
             timeout=_float("QA_OLLAMA_TIMEOUT", 300.0),
         )
         # Groq's free tier limits tokens per minute per model, so a second Groq model has its own budget
