@@ -197,6 +197,7 @@ class Ctx:
 
 CONTROLS_NO_PLANT = "C(service_package, Treatment('GSD Spare Parts')) + C(account_tier, Treatment('C'))"
 CONTROLS = f"{CONTROLS_NO_PLANT} + C(plant)"
+KAM_REF = "KAM 1"
 
 
 def fit_models(c: Ctx) -> dict:
@@ -208,7 +209,13 @@ def fit_models(c: Ctx) -> dict:
     # sales groups are nested in plants (M01-A belongs to M01), so sales_group replaces plant;
     # the plant-only model is then nested in this one and the LR test is valid.
     m["main_sg"] = fit_logit(f"won ~ prem10 + log2_lines + log2_value + {CONTROLS_NO_PLANT} + C(sales_group)", c.dq)
-    m["main_kam"] = fit_logit(f"won ~ prem10 + log2_lines + log2_value + {CONTROLS} + C(key_account_manager)", c.dq)
+    # "No KAM" is exactly the Unclassified tier, so a full KAM factor duplicates that tier dummy (singular
+    # design; some BLAS builds refuse it, others fit it and overstate the LR dof by one). Unclassified rows
+    # take the reference KAM instead: same column space, same likelihood, full rank, correct dof.
+    kam = c.dq["key_account_manager"].where(c.dq["account_tier"] != "Unclassified", KAM_REF)
+    m["main_kam"] = fit_logit(
+        f"won ~ prem10 + log2_lines + log2_value + {CONTROLS} + C(kam, Treatment('{KAM_REF}'))", c.dq.assign(kam=kam)
+    )
     m["main_prior"] = fit_logit(f"won ~ prem10 + log2_lines + log2_value + {CONTROLS} + log1p_prior_wins", c.dq)
     m["main_eq"] = fit_logit(f"won ~ prem10 + log2_lines + log2_value + {CONTROLS} + eq3", c.dq)
     m["eq_only"] = fit_logit("won ~ eq3", c.dq)

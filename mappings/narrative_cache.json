@@ -1,7 +1,7 @@
 {
   "version": "2026-12-03",
-  "generated_by": "claude-opus-5-5, drafted in-session in Claude Code from outputs/narrative_facts.json (no API key on the build machine; `python run_pipeline.py --refresh-ai` regenerates it through the Anthropic API)",
-  "facts_hash": "d752d32f852df104",
+  "generated_by": "claude-opus-5-5, drafted in-session in Claude Code from outputs/narrative_facts.json (no API key on the build machine; `python run_pipeline.py --refresh-ai` regenerates it through the Anthropic API) Re-stamped 2026-12-07 after the H10 key-account-manager LR fix (dof 11 -> 10); the copy quotes none of the changed numbers and passed the grounding check again.",
+  "facts_hash": "252e8dfbecfd8606",
   "executive_summary": "Across 13,262 decided quotes we win 40.2% of quotes (33.8% counted per part line). Of the 16 beliefs, 8 are confirmed, 1 partly confirmed, 3 show a real gap with the wrong explanation (H5, H8, H13) and 4 cannot be tested with this export (H7, H10, H14, H15). The clearest patterns: a quote at the part's usual price wins 40.3% against 33.7% at 10% above it; quotes answered in 0–3 days win 42.7% against 22.2% after 11–30 days; quotes with many lines win less; and Compressor quotes win 31.7% against 42.7% for other lines. These are patterns in past quotes, not proof that changing one thing will change the result; the suggested trials are how to find out.",
   "items": [
     {

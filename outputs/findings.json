@@ -2,7 +2,7 @@
   "meta": {
     "title": "Why do we win or lose quotes?",
     "subtitle": "Sixteen sales beliefs tested against the quote export",
-    "generated_at": "2026-12-03 18:59 UTC",
+    "generated_at": "2026-12-07 08:48 UTC",
     "data_extract_date": "2026-11-15",
     "data_note": "Dummy data made up for the assignment; not MacGregor data.",
     "quotes": 15000,
@@ -24,9 +24,9 @@
       "customer_entity_map": "The 469 customer name spellings were matched to 240 SAP customers by fixed rules, not by AI; one ambiguous name is settled per quote from the ship's manager.",
       "narratives": "Claude drafted the headlines and explanations. Every number in them was checked automatically against the analysis; text that failed the check was replaced by fixed templates."
     },
-    "facts_hash": "d752d32f852df104",
+    "facts_hash": "252e8dfbecfd8606",
     "executive_summary_source": "claude-cache",
-    "narrative_source": "Claude narrative cache (claude-opus-5-5, drafted in-session in Claude Code from outputs/narrative_facts.json (no API key on the build machine; `python run_pipeline.py --refresh-ai` regenerates it through the Anthropic API)); 16/16 items passed the grounding check.",
+    "narrative_source": "Claude narrative cache (claude-opus-5-5, drafted in-session in Claude Code from outputs/narrative_facts.json (no API key on the build machine; `python run_pipeline.py --refresh-ai` regenerates it through the Anthropic API) Re-stamped 2026-12-07 after the H10 key-account-manager LR fix (dof 11 -> 10); the copy quotes none of the changed numbers and passed the grounding check again.); 16/16 items passed the grounding check.",
     "narratives_grounded": 16
   },
   "pillars": [
@@ -3943,8 +3943,8 @@
         "lr_test_key_account_manager": {
           "test": "likelihood ratio",
           "lr_stat": 28.36,
-          "dof": 11,
-          "p_value": 0.00285
+          "dof": 10,
+          "p_value": 0.00158
         },
         "raw_test": {
           "test": "chi-square",
@@ -6356,8 +6356,8 @@
       "key_account_manager": {
         "test": "likelihood ratio",
         "lr_stat": 28.36,
-        "dof": 11,
-        "p_value": 0.00285
+        "dof": 10,
+        "p_value": 0.00158
       },
       "total_value": {
         "test": "likelihood ratio",

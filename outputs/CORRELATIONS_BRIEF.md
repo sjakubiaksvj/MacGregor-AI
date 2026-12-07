@@ -1,6 +1,6 @@
 # Correlations Brief — Why do we win or lose quotes?
 
-_Generated 2026-12-03 18:59 UTC from `outputs/findings.json`. Dummy data (extract dated 2026-11-15)._
+_Generated 2026-12-07 08:48 UTC from `outputs/findings.json`. Dummy data (extract dated 2026-11-15)._
 
 ## 1. Baseline and definitions
 
@@ -500,7 +500,7 @@ Turnaround model (n = 5,662): Request-to-quote turnaround (per extra day) OR 0.9
 | Test | LR | df | p |
 |---|---:|---:|---|
 | sales_group | 9.77 | 8 | p = 0.28 |
-| key_account_manager | 28.36 | 11 | p = 0.003 |
+| key_account_manager | 28.36 | 10 | p = 0.002 |
 | total_value | 0.24 | 1 | p = 0.62 |
 | h12_interactions | 1.26 | 4 | p = 0.87 |
 
