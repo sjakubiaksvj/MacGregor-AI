@@ -70,8 +70,10 @@ def open_tunnel(port: int) -> tuple[subprocess.Popen, str]:
     raise SystemExit("cloudflared did not give a tunnel address")
 
 
-def reachable(url: str, key: str, tries: int = 30) -> bool:
-    """The new trycloudflare name can take a few seconds to resolve."""
+def reachable(url: str, key: str, tries: int = 10) -> bool:
+    """The new trycloudflare name takes a few seconds to exist. Asking too early makes some resolvers (WSL) cache the
+    miss for minutes, so wait first; a miss here is only a warning, the Space checks from outside."""
+    time.sleep(8)
     req = urllib.request.Request(f"{url}/v1/models", headers={"Authorization": f"Bearer {key}", "User-Agent": "qa-share"})
     for _ in range(tries):
         try:
@@ -81,6 +83,27 @@ def reachable(url: str, key: str, tries: int = 30) -> bool:
         except Exception:  # noqa: BLE001
             pass
         time.sleep(2)
+    return False
+
+
+def space_uses_local(space: str, model: str, wait_s: int = 300) -> bool:
+    """Poll the Space's health until the local model is first in its chain (it restarts after the variables change)."""
+    import json
+
+    host = space.replace("/", "-").replace("_", "-").lower()
+    url = f"https://{host}.hf.space/api/health"
+    end = time.time() + wait_s
+    time.sleep(20)  # the old container still answers for a few seconds
+    while time.time() < end:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "qa-share"})
+            with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310 - our Space
+                providers = json.load(r).get("providers", [])
+            if providers and providers[0].get("model") == model:
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(10)
     return False
 
 
@@ -96,7 +119,7 @@ def ollama_has(model: str) -> bool:
 
 
 def main() -> None:
-    load_env_file()
+    load_env_file(ROOT / ".env")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default=os.environ.get("QA_OLLAMA_MODEL", "qwen9b-agent"))
     ap.add_argument("--space", default=os.environ.get("QA_HF_SPACE", DEFAULT_SPACE))
@@ -119,10 +142,11 @@ def main() -> None:
 
     tunnel, url = open_tunnel(a.port)
     print(f"Tunnel: {url}  (gateway on 127.0.0.1:{a.port}, model {a.model}{', thinking off' if a.no_think else ''})", flush=True)
-    if not reachable(url, key):
-        tunnel.terminate()
-        raise SystemExit("the gateway is not reachable through the tunnel")
-    print("Gateway answers through the tunnel.", flush=True)
+    if reachable(url, key):
+        print("Gateway answers through the tunnel.", flush=True)
+    else:
+        print("Could not reach the tunnel from this machine (often a cached DNS miss here); the Space check below decides.",
+              flush=True)
 
     if not a.no_space:
         token = os.environ.get("HF_TOKEN")
@@ -136,7 +160,11 @@ def main() -> None:
         for name, value in (("QA_OLLAMA_URL", f"{url}/v1"), ("QA_OLLAMA_MODEL", a.model), ("QA_CHAT_PROVIDER", "auto"),
                             ("QA_PROVIDER_ORDER", "local-first")):
             api.add_space_variable(a.space, name, value)
-        print(f"Space {a.space} now asks this laptop first (it restarts, about a minute). Groq answers when this stops.", flush=True)
+        print(f"Space {a.space} restarts with this laptop first (about a minute) ...", flush=True)
+        if space_uses_local(a.space, a.model):
+            print("The Space answers with this laptop's model now. Groq takes over when this stops.", flush=True)
+        else:
+            print("The Space does not list the local model yet: check its Logs; it answers with Groq meanwhile.", flush=True)
 
     print("Running. Ctrl+C to stop.", flush=True)
     try:
