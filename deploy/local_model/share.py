@@ -88,22 +88,25 @@ def reachable(url: str, key: str, tries: int = 10) -> bool:
 
 
 def space_uses_local(space: str, model: str, wait_s: int = 300) -> bool:
-    """Poll the Space's health until the local model is first in its chain (it restarts after the variables change)."""
+    """Poll the Space's health until the local model is first in its chain (it restarts after the variables change).
+    Each variable can trigger its own restart, so it must hold on three checks in a row, 10 s apart."""
     import json
 
     host = space.replace("/", "-").replace("_", "-").lower()
     url = f"https://{host}.hf.space/api/health"
     end = time.time() + wait_s
     time.sleep(20)  # the old container still answers for a few seconds
+    streak = 0
     while time.time() < end:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "qa-share"})
             with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310 - our Space
                 providers = json.load(r).get("providers", [])
-            if providers and providers[0].get("model") == model:
-                return True
+            streak = streak + 1 if providers and providers[0].get("model") == model else 0
         except Exception:  # noqa: BLE001
-            pass
+            streak = 0
+        if streak >= 3:
+            return True
         time.sleep(10)
     return False
 
@@ -142,6 +145,12 @@ def main() -> None:
     ap.add_argument("--no-space", action="store_true", help="do not touch the Space; print the URL and key name only")
     a = ap.parse_args()
 
+    import socket
+
+    with socket.socket() as probe:  # a second copy would point the Space at a tunnel whose gateway never started
+        if probe.connect_ex(("127.0.0.1", a.port)) == 0:
+            raise SystemExit(f"Port {a.port} is in use: share.py is probably running already (one copy at a time). "
+                             "Stop it with Ctrl+C first, or pass --port.")
     if not ollama_has(a.model):
         raise SystemExit(f"Ollama has no model {a.model!r}: ollama pull / ollama create it first")
     print(f"Loading {a.model} onto the GPU ...", flush=True)
