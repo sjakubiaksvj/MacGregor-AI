@@ -433,6 +433,8 @@ def test_access_code_guards_the_ai_endpoints(monkeypatch):
     assert c.get("/api/access", headers={"X-Access-Code": "wrong"}).status_code == 429  # 4th wrong code from this address
     local = TestClient(server.app, client=("127.0.0.1", 50000))
     assert local.post("/api/chat", json=body).status_code == 200  # the owner on this computer
+    assert local.get("/api/health").json()["access"] == "open"  # so the page does not show the code form either
+    assert local.get("/api/health", headers={"CF-Connecting-IP": "203.0.113.5"}).json()["access"] == "code"
     assert local.post("/api/chat", json=body, headers={"CF-Connecting-IP": "203.0.113.5"}).status_code == 401  # via --share
 
 

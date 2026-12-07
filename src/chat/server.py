@@ -53,13 +53,18 @@ CODE_FAILS = RateLimiter(session_limit=8, global_limit=10**9, window_s=900, dail
 LOCKED = ("This demo needs the access code from the email. Enter it once above the chat; the browser remembers it.")
 
 
+def code_required(request: Request) -> bool:
+    """The owner on this computer needs no code; through a tunnel or a proxy it is asked."""
+    if not ACCESS_CODE:
+        return False
+    direct = not (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for"))
+    return not (direct and request.client and request.client.host in ("127.0.0.1", "::1"))
+
+
 def access_denied(request: Request) -> JSONResponse | None:
     """None when the request may use the AI endpoints, else the 401/429 response to send."""
-    if not ACCESS_CODE:
+    if not code_required(request):
         return None
-    direct = not (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for"))
-    if direct and request.client and request.client.host in ("127.0.0.1", "::1"):
-        return None  # the owner on this computer; through a tunnel or a proxy the code is asked
     given = request.headers.get("x-access-code", "").strip()
     if given and hmac.compare_digest(given.encode(), ACCESS_CODE.encode()):
         return None
@@ -129,7 +134,7 @@ def usable_providers():
 
 
 @app.get("/api/health")
-def health():
+def health(request: Request):
     providers = usable_providers()
     return {
         "ok": bool(providers),
@@ -139,7 +144,7 @@ def health():
         "limits": {"max_chars": CONFIG.max_chars, "per_session": CONFIG.session_limit, "window_minutes": CONFIG.window_s // 60},
         "tokens_today": LIMITER.tokens_today,
         "daily_token_budget": CONFIG.daily_token_budget,
-        "access": "code" if ACCESS_CODE else "open",
+        "access": "code" if code_required(request) else "open",
     }
 
 
