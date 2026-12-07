@@ -121,6 +121,8 @@ def guess_beliefs(text: str) -> list[str]:
 
 def fallback_answer(question: str, hint_ids: list[str]) -> FinalAnswer:
     ids = [i for i in dict.fromkeys(hint_ids + guess_beliefs(question)) if i in T.beliefs()][:3]
+    if _LIST_Q.search(question) and not re.search(r"\bH(1[0-6]|[1-9])\b", question, re.IGNORECASE):
+        ids = []  # "which beliefs are myths?" is about all of them: the verdict list answers it, not two cards
     if ids:
         text = "I could not write a checked answer, so here is what the tested analysis says:\n" + "\n".join(
             f"{i} ({T.beliefs()[i]['verdict']}): {T.beliefs()[i]['headline']}" for i in ids)

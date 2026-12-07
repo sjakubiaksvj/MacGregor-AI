@@ -342,10 +342,14 @@ def verdict_problems(text: str) -> list[str]:
 
 # Claims about many beliefs at once ("all 16 beliefs are confirmed", "the others are confirmed"): checked against the
 # whole catalogue, because no single id in the sentence says which beliefs are meant.
-_SWEEP_ALL = re.compile(r"\b(all|every|each)( of the)?( (16|sixteen))?( sales)? (beliefs?|hypothes[ie]s)\b|\ball (16|sixteen)\b"
+_SWEEP_ALL = re.compile(r"\b(all|every|each)( of)?( the)?( [\w-]+){0,2} (beliefs?|hypothes[ie]s)\b|\ball (16|sixteen)\b"
                         r"|\bwszystkie( 16)? (przekonania|hipotezy)|\bkażde przekonanie", re.IGNORECASE)
 _SWEEP_REST = re.compile(r"\b(the others|the rest|the remaining( ones| beliefs)?|all (the )?other (ones|beliefs)|every other belief"
                          r"|other beliefs|pozostałe (przekonania|są|zostały)|reszta (przekonań|jest|została))\b", re.IGNORECASE)
+
+
+_SWEEP_NONE = re.compile(r"\b(none of the( [\w-]+){0,2} (beliefs|hypotheses)|no (single )?belief|not (a single|one) belief"
+                         r"|żadne( z)?( 16)? (przekona\w*|hipotez\w*))", re.IGNORECASE)
 
 
 def sweeping_problems(text: str) -> list[str]:
@@ -354,13 +358,19 @@ def sweeping_problems(text: str) -> list[str]:
     problems, named = [], []
     for sent in _SENTENCE.split(text):
         named += [f"H{i}" for i in re.findall(r"\bH(1[0-6]|[1-9])\b", sent)]
-        rest, every = _SWEEP_REST.search(sent), _SWEEP_ALL.search(sent)
-        if not (rest or every):
+        rest, every, none = _SWEEP_REST.search(sent), _SWEEP_ALL.search(sent), _SWEEP_NONE.search(sent)
+        if not (rest or every or none):
             continue
         claimed = next((v for v, pat in _VERDICT_WORDS if re.search(pat, sent, re.IGNORECASE)), None)
         if claimed is None or (claimed == "Confirmed" and _NEGATION.search(sent)):
             continue
-        if re.search(r"\b(not all|not every|none of|nie wszystkie|żadne)\b", sent, re.IGNORECASE):  # "not all are confirmed" is true
+        if re.search(r"\b(not all|not every|nie wszystkie)\b", sent, re.IGNORECASE):  # "not all are confirmed" is true
+            continue
+        if none:
+            # "none of the 16 beliefs are myths": true only if no belief has that verdict
+            having = [h for h in known if known[h]["verdict"] == claimed]
+            if having:
+                problems.append(f"Some beliefs are '{claimed}': {', '.join(having)}. Name them, exactly as the tool results give them.")
             continue
         meant = [h for h in known if h not in named] if rest else list(known)
         wrong = [h for h in meant if known[h]["verdict"] != claimed

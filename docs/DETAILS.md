@@ -110,7 +110,7 @@ rebuild takes about 20–30 seconds after the first `npm ci`.
 **Tests and browser QA**
 
 ```bash
-python -m pytest                          # 153 tests: data quality, every belief, grounding of AI copy, chat, Explore with AI
+python -m pytest                          # 155 tests: data quality, every belief, grounding of AI copy, chat, Explore with AI
 python -m playwright install chromium     # once
 python qa/browser_qa.py                   # headless Chromium over file://, screenshots to qa/screenshots/
 ```

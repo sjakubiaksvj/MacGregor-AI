@@ -185,6 +185,10 @@ def query_quotes(filters: dict[str, Any] | None = None, group_by: str | None = N
         "too_few_to_read": n < MIN_N,
         "explore_code": encode_filters(sel),
     }
+    # the gap is the first thing a reader wants, and a model left alone subtracts it itself: give it, from the rounded
+    # rates shown, so the answer can quote it (minus = below the average)
+    if out["win_rate_pct"] is not None:
+        out["points_vs_all_quotes"] = round(out["win_rate_pct"] - out["all_quotes_win_rate_pct"], 1)
     if unknown:
         out["not_understood"] = unknown
     by_key = {d["key"]: d for d in ex.dims}
@@ -196,7 +200,10 @@ def query_quotes(filters: dict[str, Any] | None = None, group_by: str | None = N
             gi = [i for i in rows if col[i] == j]
             gn = len(gi)
             gw = sum(won[i] for i in gi)
-            groups.append({"group": label, "quotes": gn, "win_rate_pct": pct(gw / gn) if gn else None,
+            g_rate = pct(gw / gn) if gn else None
+            groups.append({"group": label, "quotes": gn, "win_rate_pct": g_rate,
+                           "points_vs_selection": round(g_rate - out["win_rate_pct"], 1)
+                           if g_rate is not None and out["win_rate_pct"] is not None else None,
                            "too_few_to_read": gn < MIN_N})
         out["by"] = d["label"]
         out["groups"] = groups

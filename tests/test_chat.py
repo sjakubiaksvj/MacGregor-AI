@@ -400,6 +400,8 @@ def test_fallback_lists_verdicts_for_list_questions():
     a = agent.fallback_answer("Which beliefs are myths?", [])
     assert "Real gap, wrong cause: H5, H8, H13" in a.answer and "Cannot test: H7, H10, H14, H15" in a.answer
     assert "Try asking" in agent.fallback_answer("Tell me something", []).answer
+    assert "Cannot test: H7" in agent.fallback_answer("Which beliefs are myths?", ["H1", "H2"]).answer  # model had looked up two
+    assert agent.fallback_answer("Which verdict did H3 get?", []).beliefs == ["H3"]
 
 
 def test_negated_claims_are_not_causal():
@@ -451,3 +453,20 @@ def test_local_model_first_with_a_time_budget(monkeypatch):
     assert [p.name for p in agent._round_providers(0.0, True)] == ["groq"]
     monkeypatch.setattr(agent, "CONFIG", dataclasses.replace(agent.CONFIG, provider_order="groq-first"))
     assert agent._round_providers(0.0, False)[0].timeout == 300.0  # local-only users keep the long timeout
+
+
+def test_query_quotes_gives_the_gap():
+    """Qwen stress test (s03, x03, x04): a small model subtracts the rates itself; the tool now gives the gap."""
+    r = T.query_quotes({"product": ["Compressors"]}, group_by="office")
+    assert r["points_vs_all_quotes"] == round(r["win_rate_pct"] - r["all_quotes_win_rate_pct"], 1) < 0
+    g = r["groups"][0]
+    assert g["points_vs_selection"] == round(g["win_rate_pct"] - r["win_rate_pct"], 1)
+
+
+def test_none_of_the_beliefs_claims():
+    """Qwen stress test r08: 'None of the 16 beliefs are myths.' (H5, H8, H13 are 'Real gap, wrong cause')."""
+    assert "H5" in G.sweeping_problems("None of the 16 beliefs are myths.")[0]
+    assert G.sweeping_problems("No belief is partly confirmed.")  # H16 is
+    assert G.sweeping_problems("None of the tested beliefs are myths.")
+    assert G.sweeping_problems("All tested sales beliefs are confirmed.")
+    assert not G.sweeping_problems("Not all beliefs are confirmed.")
