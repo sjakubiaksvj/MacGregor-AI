@@ -32,6 +32,7 @@ UI_DIR = ROOT / "ui"
 APP_FILENAME = "MacGregor-Quote-Audit.html"
 VENV = ROOT / ".venv"
 REQUIRED = ("pandas", "numpy", "scipy", "statsmodels", "pydantic")
+CHAT_REQUIRED = ("fastapi", "uvicorn", "openai", "langfuse")  # only for --serve / --share
 
 
 # ---------------------------------------------------------------------------
@@ -42,12 +43,12 @@ def _venv_python() -> Path:
     return VENV / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
 
-def ensure_python_env() -> None:
-    """Re-exec inside .venv (created on first run) when the packages are missing."""
+def ensure_python_env(chat: bool = False) -> None:
+    """Re-exec inside .venv (created on first run) when the packages are missing (with ``chat``, also the chat's)."""
     if sys.version_info < (3, 11):
         raise SystemExit(f"Python 3.11+ is required (found {sys.version.split()[0]}).")
     missing = []
-    for mod in REQUIRED:
+    for mod in REQUIRED + (CHAT_REQUIRED if chat else ()):
         try:
             __import__(mod)
         except ImportError:
@@ -229,7 +230,7 @@ def main() -> None:
     ap.add_argument("--share", action="store_true", help="--serve, plus a temporary public https link (needs cloudflared)")
     args = ap.parse_args()
 
-    ensure_python_env()
+    ensure_python_env(chat=args.serve or args.share)
     sys.path.insert(0, str(ROOT))
     t0 = time.perf_counter()
     run_statistics(args.refresh_ai)
