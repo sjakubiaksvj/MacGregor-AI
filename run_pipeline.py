@@ -7,6 +7,7 @@
     python run_pipeline.py --test       # run pytest before building the UI
     python run_pipeline.py --refresh-ai # regenerate the Claude caches (needs ANTHROPIC_API_KEY)
     python run_pipeline.py --skip-ui    # statistics only; reuse the last HTML build
+    python run_pipeline.py --serve      # build, then serve the report with the "Ask the audit" chat on 127.0.0.1:8765
 
 Without uv and without the Python packages, the script creates ``.venv``,
 installs ``requirements.txt`` into it and re-runs itself there.
@@ -221,6 +222,7 @@ def main() -> None:
     ap.add_argument("--test", action="store_true", help="run pytest before building the UI")
     ap.add_argument("--refresh-ai", action="store_true", help="regenerate Claude caches (needs ANTHROPIC_API_KEY)")
     ap.add_argument("--skip-ui", action="store_true", help="skip the npm build and reuse the last HTML")
+    ap.add_argument("--serve", action="store_true", help="serve the report with the 'Ask the audit' chat on http://127.0.0.1:8765")
     args = ap.parse_args()
 
     ensure_python_env()
@@ -246,8 +248,24 @@ def main() -> None:
     print(f"\nReport: {target}")
     print("Analyst brief: outputs/CORRELATIONS_BRIEF.md · findings: outputs/findings.json")
     print(f"Total {time.perf_counter() - t0:.1f}s")
-    if args.open:
+    if args.serve:
+        serve(args.open)
+    elif args.open:
         open_file(target)
+
+
+def serve(open_browser: bool) -> None:
+    """Start the local chat server (src/chat/server.py); the page finds it and switches the Ask view on."""
+    for mod in ("fastapi", "uvicorn", "openai"):
+        try:
+            __import__(mod)
+        except ImportError:
+            raise SystemExit("The chat needs fastapi, uvicorn and openai: pip install -r requirements.txt") from None
+    from src.chat import server
+
+    if open_browser:
+        webbrowser.open(f"http://{server.HOST}:{server.PORT}/#ask")
+    server.main()
 
 
 if __name__ == "__main__":

@@ -40,7 +40,7 @@ const SECTIONS: Array<{ id: string; label: string }> = [
   { id: "trust", label: "Trust" },
 ];
 
-const VIEW_NAME: Partial<Record<View, string>> = { explore: "Explore", playbook: "What to do", data: "How we checked the data" };
+const VIEW_NAME: Partial<Record<View, string>> = { explore: "Explore", playbook: "What to do", data: "How we checked the data", ask: "Ask the audit" };
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -97,6 +97,17 @@ export function Header({
             <IconSearch />
             <kbd className="hidden font-mono text-[11px] text-ink-3 sm:inline">{isMac ? "⌘K" : "Ctrl K"}</kbd>
           </Button>
+          <button
+            type="button"
+            onClick={() => onView("ask")}
+            data-testid="tab-ask"
+            aria-current={view === "ask" ? "page" : undefined}
+            className="bg-grad hidden shrink-0 cursor-pointer rounded-full p-[1.5px] sm:inline-flex"
+          >
+            <span className="flex h-[29px] items-center rounded-full bg-canvas px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-card-2">
+              Ask the audit
+            </span>
+          </button>
           <Button
             size="sm"
             onClick={() => onView("explore")}
@@ -127,6 +138,13 @@ export function Header({
             className="shrink-0 cursor-pointer rounded-full bg-navy px-3 py-1 text-[13px] font-semibold text-canvas sm:hidden"
           >
             Explore
+          </button>
+          <button
+            type="button"
+            onClick={() => onView("ask")}
+            className="shrink-0 cursor-pointer rounded-full border border-line-strong px-3 py-1 text-[13px] font-semibold text-ink sm:hidden"
+          >
+            Ask
           </button>
         </nav>
         <span className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-canvas to-transparent" aria-hidden="true" />

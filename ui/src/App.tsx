@@ -10,11 +10,12 @@ import { DataTrust } from "@/views/DataTrust";
 import { Explore } from "@/views/Explore";
 import { Findings, scrollToSection } from "@/views/Findings";
 import { Playbook } from "@/views/Playbook";
+import { Ask } from "@/views/Ask";
 
 // Routing is useState + location.hash only: no History API, which Safari blocks on file://.
 // Hashes are plain names (#playbook, #findings-H5) so they also survive inside a Claude artifact.
 // Explore adds its filters as one more letters-and-digits segment (#explore-a7b3, #explore-a7b3-H5).
-const VIEWS: View[] = ["findings", "explore", "playbook", "data"];
+const VIEWS: View[] = ["findings", "explore", "playbook", "data", "ask"];
 
 function parseHash(): { view: View; open: string | null; code: string } {
   const parts = window.location.hash.replace(/^#\/?/, "").split(/[-/]/).filter(Boolean);
@@ -85,6 +86,7 @@ export default function App() {
           {route.view === "explore" && <Explore onOpen={openBelief} code={route.code} onCode={setExploreCode} />}
           {route.view === "playbook" && <Playbook onOpen={openBelief} />}
           {route.view === "data" && <DataTrust />}
+          {route.view === "ask" && <Ask onOpen={openBelief} onExplore={(code) => setHash("explore", null, code)} />}
         </div>
       </main>
       <div className="h-24" aria-hidden="true" />

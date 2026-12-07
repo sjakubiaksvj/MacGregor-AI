@@ -1,6 +1,6 @@
 # Correlations Brief — Why do we win or lose quotes?
 
-_Generated 2026-12-07 08:48 UTC from `outputs/findings.json`. Dummy data (extract dated 2026-11-15)._
+_Generated 2026-12-07 09:09 UTC from `outputs/findings.json`. Dummy data (extract dated 2026-11-15)._
 
 ## 1. Baseline and definitions
 

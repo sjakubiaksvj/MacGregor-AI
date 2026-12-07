@@ -224,3 +224,21 @@
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s;
   will-change: transform;
 }
+
+/* Ask the audit: "Looking it up..." dots */
+.ask-dots::after {
+  content: "";
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  animation: ask-dots 1.2s steps(4, end) infinite;
+}
+@keyframes ask-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-dots::after { animation: none; content: "..."; }
+}

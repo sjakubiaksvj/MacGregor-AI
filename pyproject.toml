@@ -11,6 +11,10 @@ dependencies = [
     "statsmodels>=0.14.4",
     "pydantic>=2.7",
     "anthropic>=2.16",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "openai>=1.50",
+    "langfuse>=3.0",
 ]
 
 [dependency-groups]
