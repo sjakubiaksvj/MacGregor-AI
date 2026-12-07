@@ -11,6 +11,7 @@ import { Explore } from "@/views/Explore";
 import { Findings, scrollToSection } from "@/views/Findings";
 import { Playbook } from "@/views/Playbook";
 import { Ask } from "@/views/Ask";
+import { queueQuestion } from "@/lib/server";
 
 // Routing is useState + location.hash only: no History API, which Safari blocks on file://.
 // Hashes are plain names (#playbook, #findings-H5) so they also survive inside a Claude artifact.
@@ -83,7 +84,7 @@ export default function App() {
       <main id="main" className="mx-auto max-w-[1240px] px-5 sm:px-8">
         <div key={route.view} className="view-enter">
           {route.view === "findings" && <Findings onOpen={openBelief} onPlaybook={() => goView("playbook")} onExplore={() => goView("explore")} onData={() => goView("data")} />}
-          {route.view === "explore" && <Explore onOpen={openBelief} code={route.code} onCode={setExploreCode} />}
+          {route.view === "explore" && <Explore onOpen={openBelief} code={route.code} onCode={setExploreCode} onAskChat={(q) => { queueQuestion(q); goView("ask"); }} />}
           {route.view === "playbook" && <Playbook onOpen={openBelief} />}
           {route.view === "data" && <DataTrust />}
           {route.view === "ask" && <Ask onOpen={openBelief} onExplore={(code) => setHash("explore", null, code)} />}

@@ -49,3 +49,15 @@ export function newId(): string {
     return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   }
 }
+
+// A question handed from Explore to the Ask view ("Ask the audit instead"): Ask opens a new chat and sends it.
+let queued: string | null = null;
+export const queueQuestion = (q: string) => {
+  queued = q.trim() || null;
+};
+export const hasQueued = () => queued !== null;
+export function takeQueued(): string | null {
+  const q = queued;
+  queued = null;
+  return q;
+}

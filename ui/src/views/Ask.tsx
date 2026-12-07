@@ -4,7 +4,7 @@ import { IconArrow, IconCheck, IconClose, ToneIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { F } from "@/data";
-import { newId, useServer } from "@/lib/server";
+import { hasQueued, newId, takeQueued, useServer } from "@/lib/server";
 import type { Tone } from "@/types";
 
 /**
@@ -95,7 +95,7 @@ function when(t: number): string {
 export function Ask({ onOpen, onExplore }: { onOpen: (id: string) => void; onExplore: (code: string) => void }) {
   const [conn, health] = useServer();
   const [chats, setChats] = useState<Chat[]>(loadChats);
-  const [activeId, setActiveId] = useState(openChatId);
+  const [activeId, setActiveId] = useState(() => (hasQueued() ? (openChatId = newId()) : openChatId));
   const [busy, setBusy] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -141,6 +141,13 @@ export function Ask({ onOpen, onExplore }: { onOpen: (id: string) => void; onExp
     },
     [busy, activeId, push],
   );
+
+  // A question sent over from Explore starts its own chat as soon as the server is ready.
+  useEffect(() => {
+    if (conn !== "ready") return;
+    const q = takeQueued();
+    if (q) void ask(q);
+  }, [conn, ask]);
 
   const newChat = useCallback(() => {
     if (busy) return;

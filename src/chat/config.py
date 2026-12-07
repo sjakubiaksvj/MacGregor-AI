@@ -81,6 +81,13 @@ class ChatConfig:
     def local_only(self) -> bool:
         return self.provider_mode == "ollama"
 
+    def filter_providers(self) -> list[Provider]:
+        """Explore with AI: the smaller Groq model first. Mapping words onto filters is easy, and it keeps the main
+        model's per-minute token budget (8k on the free tier) for the chat."""
+        chain = self.providers()
+        small = os.environ.get("QA_GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b")
+        return sorted(chain, key=lambda p: 0 if (p.name == "groq" and p.model == small) else 1)
+
     def providers(self) -> list[Provider]:
         groq = Provider(
             name="groq",

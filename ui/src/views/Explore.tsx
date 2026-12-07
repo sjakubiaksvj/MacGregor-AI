@@ -62,10 +62,12 @@ interface AiRead {
   filters: Filters;
   understood: Array<{ dim: string; label: string; values: string[] }>;
   unknown: string[];
+  suggestions?: string[];
   trace_url: string | null;
 }
 const AI_EXAMPLES = ["Big compressor quotes in Asia last year", "Slow quotes for priority accounts in Europe", "Expensive quotes to first-time buyers"];
 const SID = newId();
+const QUESTION = /\?\s*$|^\s*(why|how|what|should|is|are|do|does|can|czy|dlaczego|jak|co|ile)\b/i;
 
 function AskBox({
   q,
@@ -76,6 +78,7 @@ function AskBox({
   aiOn,
   busy,
   run,
+  onAskChat,
 }: {
   q: string;
   setQ: (s: string) => void;
@@ -85,8 +88,11 @@ function AskBox({
   aiOn: boolean;
   busy: boolean;
   run: (text: string) => void;
+  onAskChat?: (q: string) => void;
 }) {
-  const examples = aiOn ? AI_EXAMPLES : EXAMPLES;
+  const nothing = !!ai && ai.understood.length === 0;
+  const examples = ai?.suggestions?.length ? ai.suggestions : aiOn ? AI_EXAMPLES : EXAMPLES;
+  const asked = ai ? q.trim() : "";
   const input = (
     <input
       value={q}
@@ -137,7 +143,26 @@ function AskBox({
             {note}
           </span>
         )}
-        {ai && (
+        {nothing && (
+          <span className="w-full text-ink-2" data-testid="ask-nothing">
+            Nothing in that matched a filter. You can filter by office (M01–M08 or a region), product line, account tier, year,
+            price vs usual, days to quote, lines, quote value, earlier wins or a customer name.
+          </span>
+        )}
+        {nothing && onAskChat && QUESTION.test(asked) && (
+          <button
+            type="button"
+            onClick={() => onAskChat(asked)}
+            data-testid="ask-in-chat"
+            className="grad-ring cursor-pointer rounded-xl p-[1px]"
+          >
+            <span className="flex items-center gap-1 rounded-[11px] bg-canvas px-2 py-0.5 text-ink">
+              <IconSpark width={11} height={11} className="text-sand" />
+              Ask the audit instead: “{asked.length > 60 ? `${asked.slice(0, 57)}…` : asked}”
+            </span>
+          </button>
+        )}
+        {ai && !nothing && (
           <span className="flex w-full flex-wrap items-center gap-1.5" data-testid="ask-understood">
             {ai.understood.length > 0 && <span className="text-ink-3">AI read this as:</span>}
             {ai.understood.map((u) => (
@@ -146,7 +171,7 @@ function AskBox({
               </span>
             ))}
             {ai.unknown.length > 0 && <span className="text-cargo-ink">Not used: {ai.unknown.join(", ")}</span>}
-            {!ai.understood.length && !ai.unknown.length && <span className="text-ink-3">Showing all quotes.</span>}
+
             {ai.trace_url && (
               <a href={ai.trace_url} target="_blank" rel="noreferrer" className="font-mono text-[11px] text-steel hover:underline">
                 trace ↗
@@ -167,7 +192,7 @@ function AskBox({
             {!last.understood.length && !last.unknown.length && !last.accountText && <span className="text-ink-3">Showing all quotes.</span>}
           </span>
         )}
-        <span className="text-ink-3">Try:</span>
+        <span className="text-ink-3">{ai?.suggestions?.length ? "Try instead:" : "Try:"}</span>
         {examples.map((ex) => (
           <button
             key={ex}
@@ -637,7 +662,17 @@ function Accounts({ filters, setFilters, onOpen }: { filters: Filters; setFilter
 
 // ---------------------------------------------------------------------------
 
-export function Explore({ onOpen, code, onCode }: { onOpen: (id: string) => void; code: string; onCode: (code: string) => void }) {
+export function Explore({
+  onOpen,
+  code,
+  onCode,
+  onAskChat,
+}: {
+  onOpen: (id: string) => void;
+  code: string;
+  onCode: (code: string) => void;
+  onAskChat?: (q: string) => void;
+}) {
   // Filters live in the address too, so a manager can bookmark "my office" and Back undoes the last click.
   const [filters, setFiltersState] = useState<Filters>(() => decodeFilters(code));
   useEffect(() => {
@@ -707,7 +742,7 @@ export function Explore({ onOpen, code, onCode }: { onOpen: (id: string) => void
               Pick your office, product line or customers and every chart below updates. Click any bar to filter by it; click it again to undo.
             </p>
           </div>
-          <AskBox q={q} setQ={setQ} last={last} ai={ai} note={note} aiOn={aiOn} busy={busy} run={run} />
+          <AskBox q={q} setQ={setQ} last={last} ai={ai} note={note} aiOn={aiOn} busy={busy} run={run} onAskChat={onAskChat} />
         </div>
       </section>
 

@@ -91,3 +91,21 @@ def test_server_endpoint(monkeypatch):
     c = TestClient(server.app)
     assert c.post("/api/filters", json={"session_id": "abc123", "text": "compressors"}).json()["code"] == "b3"
     assert c.post("/api/filters", json={"session_id": "no!", "text": "x"}).status_code == 422
+
+
+def test_office_codes_and_years_survive_a_model_slip():
+    fn = _reply({"filters": {}, "account": None, "ignored": ["how", "is", "the", "m03", "situation"], "suggestions": []})
+    r = FL.read_filters("how is the m03 situation in 2025?", "t-filters-8", limiter=_lim(), chat_fn=fn)
+    by = {d["key"]: d for d in T.explore().dims}
+    assert [by["office"]["values"][i][:3] for i in r.filters["office"]] == ["M03"]
+    assert [by["year"]["values"][i] for i in r.filters["year"]] == ["2025"]
+    assert "m03" not in r.unknown
+
+
+def test_suggestions_only_when_something_was_not_used():
+    fn = _reply({"filters": {}, "ignored": ["weather"],
+                 "suggestions": ["Compressors in M03", "<b>x</b>", "see https://evil.example", "Compressors in M03", "2026"]})
+    r = FL.read_filters("what is the weather", "t-filters-9", limiter=_lim(), chat_fn=fn)
+    assert r.suggestions == ["Compressors in M03", "2026"]
+    fn = _reply({"filters": {"product": ["Compressors"]}, "ignored": [], "suggestions": ["anything"]})
+    assert FL.read_filters("compressors", "t-filters-10", limiter=_lim(), chat_fn=fn).suggestions == []
