@@ -111,7 +111,7 @@ You need **Python 3.11+**. Node.js is only needed to rebuild the page.
 ```powershell
 python run_pipeline.py            # rebuild the report
 python run_pipeline.py --desktop  # also copy it to the Desktop with the app shortcut
-python run_pipeline.py --test     # run the 155 tests first
+python run_pipeline.py --test     # run the 157 tests first
 ```
 
 On macOS use `python3`. The first run creates its own `.venv` and installs what it needs.

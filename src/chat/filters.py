@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from pydantic import BaseModel, Field, ValidationError
 
 from .config import CONFIG, cost_usd, langfuse_enabled
-from .guardrails import REFUSE, RateLimiter, injection_phrase
+from .guardrails import REFUSE, RateLimiter, injection_phrase, local_can_answer
 from .llm import NoProviderAvailable, chat, local_up
 from . import tools
 
@@ -174,7 +174,7 @@ def read_filters(text: str, session_id: str, limiter: RateLimiter | None = None,
         return FilterResult(status="blocked", reason="empty", refusal=REFUSE["empty"])
     if len(text) > CONFIG.max_chars:
         return FilterResult(status="blocked", reason="too_long", refusal=REFUSE["too_long"])
-    limited = limiter.check(session_id)
+    limited = limiter.check(session_id, budget_free=local_can_answer(limiter))
     if limited:
         return FilterResult(status="blocked", reason=limited, refusal=REFUSE[limited])
     if injection_phrase(text):
@@ -189,16 +189,19 @@ def read_filters(text: str, session_id: str, limiter: RateLimiter | None = None,
         stack.enter_context(propagate_attributes(session_id=session_id, tags=["explore-filters"], version=PROMPT_VERSION,
                                                  trace_name="explore-filters"))
         root = stack.enter_context(lf.start_as_current_observation(name="explore-filters", as_type="chain", input=text))
+    over = limiter.over_budget()
     with stack:
         try:
             done = chat_fn([{"role": "system", "content": system_prompt()},
                             {"role": "user", "content": f"Request:\n<<<\n{text}\n>>>"}],
                            max_tokens=400, name="explore-filters", response_format={"type": "json_object"},
-                           providers=[p for p in CONFIG.filter_providers() if p.name != "ollama" or local_up()])
+                           providers=[p for p in CONFIG.filter_providers()
+                                      if (local_up() if p.name == "ollama" else not over)])
             res.provider, res.model = done.provider, done.model
             res.tokens = done.prompt_tokens + done.completion_tokens
             res.cost_usd = cost_usd(done.model, done.prompt_tokens, done.completion_tokens)
-            limiter.add_tokens(res.tokens)
+            if done.provider != "ollama":
+                limiter.add_tokens(res.tokens)  # the daily budget is the Groq free tier's
             proposal = merge_obvious(_parse(done.message.content or ""), text)
             res.filters, res.understood, res.unknown = apply(proposal)
             res.suggestions = clean_suggestions(proposal.suggestions) if (res.unknown or not res.filters) else []

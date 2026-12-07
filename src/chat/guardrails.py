@@ -69,13 +69,23 @@ class RateLimiter:
         while q and now - q[0] > self.window_s:
             q.popleft()
 
-    def check(self, session_id: str, now: float | None = None) -> str | None:
-        """Return a refusal reason, or None and count the question."""
+    def _new_day(self) -> None:
+        if date.today() != self._day:
+            self._day, self.tokens_today = date.today(), 0
+
+    def over_budget(self) -> bool:
+        """The daily token budget (Groq's free tier) is used up."""
+        with self._lock:
+            self._new_day()
+            return self.tokens_today >= self.daily_tokens
+
+    def check(self, session_id: str, now: float | None = None, budget_free: bool = False) -> str | None:
+        """Return a refusal reason, or None and count the question. `budget_free`: the answer will come from the local
+        model, whose tokens cost nothing, so a used-up daily budget does not stop it (the rate limits still apply)."""
         now = time.time() if now is None else now
         with self._lock:
-            if date.today() != self._day:
-                self._day, self.tokens_today = date.today(), 0
-            if self.tokens_today >= self.daily_tokens:
+            self._new_day()
+            if self.tokens_today >= self.daily_tokens and not budget_free:
                 return "budget"
             q = self._sessions.setdefault(session_id, deque())
             self._trim(q, now)
@@ -94,6 +104,15 @@ class RateLimiter:
 
 
 LIMITER = RateLimiter(CONFIG.session_limit, CONFIG.global_limit, CONFIG.window_s, CONFIG.daily_token_budget)
+
+
+def local_can_answer(limiter: RateLimiter) -> bool:
+    """Over the daily budget, may the local model still answer? Only checked once the budget is used up."""
+    if not limiter.over_budget():
+        return False
+    from .llm import local_up
+
+    return local_up()
 
 # ---------------------------------------------------------------------------
 # 3. Known injection phrases (English and Polish), offline
@@ -227,7 +246,7 @@ def check_input(text: str, session_id: str, context: str = "", limiter: RateLimi
         return {"allowed": False, "reason": "empty", "refusal": REFUSE["empty"]}
     if len(text) > CONFIG.max_chars:
         return {"allowed": False, "reason": "too_long", "refusal": REFUSE["too_long"], "chars": len(text)}
-    limited = limiter.check(session_id)
+    limited = limiter.check(session_id, budget_free=local_can_answer(limiter))
     if limited:
         return {"allowed": False, "reason": limited, "refusal": REFUSE[limited]}
     phrase = injection_phrase(text)

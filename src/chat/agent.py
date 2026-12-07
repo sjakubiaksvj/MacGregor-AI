@@ -257,7 +257,7 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
     local_spent, local_off = 0.0, False  # time the local model used in this answer; True once it failed or ran out
 
     for _round in range(CONFIG.max_rounds):
-        chain = _round_providers(local_spent, local_off) if chat_fn is chat else None
+        chain = _round_providers(local_spent, local_off, limiter.over_budget()) if chat_fn is chat else None
         try:
             c = chat_fn(messages, tools=T.TOOL_SCHEMAS, tool_choice="auto", **({"providers": chain} if chain is not None else {}))
         except NoProviderAvailable as exc:
@@ -346,10 +346,13 @@ def _answer(question: str, session_id: str, history: list[dict], limiter: RateLi
     return turn
 
 
-def _round_providers(local_spent: float, local_off: bool) -> list:
+def _round_providers(local_spent: float, local_off: bool, over_budget: bool = False) -> list:
     """Providers for the next model call. With the local model first (hosted demo), it gets QA_LOCAL_BUDGET_S for the whole
-    answer and QA_LOCAL_CALL_TIMEOUT_S per call; after that, or once it failed, the rest of the answer goes to Groq."""
+    answer and QA_LOCAL_CALL_TIMEOUT_S per call; after that, or once it failed, the rest of the answer goes to Groq.
+    Over the daily token budget only the local model is left (Groq's free tier is what the budget protects)."""
     chain = usable_providers()
+    if over_budget:
+        chain = [p for p in chain if p.name == "ollama"]
     if CONFIG.provider_order != "local-first":
         return chain
     out = []

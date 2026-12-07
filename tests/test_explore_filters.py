@@ -109,3 +109,31 @@ def test_suggestions_only_when_something_was_not_used():
     assert r.suggestions == ["Compressors in M03", "2026"]
     fn = _reply({"filters": {"product": ["Compressors"]}, "ignored": [], "suggestions": ["anything"]})
     assert FL.read_filters("compressors", "t-filters-10", limiter=_lim(), chat_fn=fn).suggestions == []
+
+
+def test_filters_over_the_budget_use_only_the_local_model(monkeypatch):
+    """Explore with AI: local tokens do not count against the daily budget, and over it Groq is not called."""
+    from src.chat.config import Provider
+
+    local = Provider("ollama", "http://gw/v1", "k", "qwen9b-agent", 60.0)
+    groq = Provider("groq", "https://api.groq.com/openai/v1", "g", "openai/gpt-oss-20b", 30.0)
+    monkeypatch.setattr(FL.CONFIG.__class__, "filter_providers", lambda self: [local, groq])
+    monkeypatch.setattr(FL, "local_up", lambda force=False: True)
+    from src.chat import llm
+
+    monkeypatch.setattr(llm, "local_up", lambda force=False: True)
+    seen = []
+
+    def fn(messages, **kw):
+        seen.append([p.name for p in kw["providers"]])
+        return Completion(message=SimpleNamespace(content=json.dumps({"filters": {"product": ["Compressors"]}})),
+                          provider="ollama", model="qwen9b-agent", prompt_tokens=10, completion_tokens=5, latency_ms=1)
+
+    lim = G.RateLimiter(session_limit=100, global_limit=100, window_s=600, daily_tokens=100)
+    assert FL.read_filters("compressors", "t-budget-1", limiter=lim, chat_fn=fn).status == "ok"
+    assert lim.tokens_today == 0 and seen[-1] == ["ollama", "groq"]  # local tokens are free
+    lim.add_tokens(100)
+    assert FL.read_filters("compressors", "t-budget-2", limiter=lim, chat_fn=fn).status == "ok"
+    assert seen[-1] == ["ollama"]  # over the budget: no Groq
+    monkeypatch.setattr(llm, "local_up", lambda force=False: False)
+    assert FL.read_filters("compressors", "t-budget-3", limiter=lim, chat_fn=fn).reason == "budget"

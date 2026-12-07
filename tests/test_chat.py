@@ -455,6 +455,31 @@ def test_local_model_first_with_a_time_budget(monkeypatch):
     assert agent._round_providers(0.0, False)[0].timeout == 300.0  # local-only users keep the long timeout
 
 
+def test_used_up_budget_does_not_stop_the_local_model(monkeypatch):
+    """The daily budget protects Groq's free tier. Local tokens are free: over the budget, questions still go through
+    when the laptop answers, and then only to the local model; with the laptop off the budget refusal stays."""
+    from src.chat import llm
+    from src.chat.config import Provider
+
+    lim = G.RateLimiter(session_limit=10, global_limit=10, window_s=600, daily_tokens=100)
+    lim.add_tokens(100)
+    monkeypatch.setattr(llm, "local_up", lambda force=False: False)
+    assert G.check_input("Is our price too high?", "s", limiter=lim, use_classifiers=False)["reason"] == "budget"
+    monkeypatch.setattr(llm, "local_up", lambda force=False: True)
+    monkeypatch.setattr(G, "scope_check_local", lambda t, c="": None)
+    assert G.check_input("Is our price too high?", "s", limiter=lim, use_classifiers=False)["allowed"]
+    assert lim.check("t", budget_free=False) == "budget"  # the rate limits and the flag, not the budget, decide
+
+    local = Provider("ollama", "http://gw/v1", "k", "qwen9b-agent", 300.0)
+    groq = Provider("groq", "https://api.groq.com/openai/v1", "g", "openai/gpt-oss-120b", 30.0, "low")
+    monkeypatch.setattr(agent, "usable_providers", lambda: [local, groq])
+    import dataclasses
+
+    monkeypatch.setattr(agent, "CONFIG", dataclasses.replace(agent.CONFIG, provider_order="local-first"))
+    assert [p.name for p in agent._round_providers(0.0, False, over_budget=True)] == ["ollama"]
+    assert agent._round_providers(agent.CONFIG.local_budget_s, False, over_budget=True) == []  # no Groq past the budget
+
+
 def test_query_quotes_gives_the_gap():
     """Qwen stress test (s03, x03, x04): a small model subtracts the rates itself; the tool now gives the gap."""
     r = T.query_quotes({"product": ["Compressors"]}, group_by="office")
