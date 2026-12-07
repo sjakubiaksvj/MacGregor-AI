@@ -5,7 +5,7 @@ colorTo: yellow
 sdk: docker
 app_port: 7860
 pinned: false
-short_description: Why do we win or lose quotes? A grounded AI chat over an audit
+short_description: A grounded AI chat over a quote win/loss audit
 ---
 
 # Quote Audit: Ask the audit

@@ -9,6 +9,9 @@ words, which hold up, which have a different cause, and which this data cannot a
 > [github.com/sjakubiaksvj/MacGregor](https://github.com/sjakubiaksvj/MacGregor). Same analysis and report, plus an AI
 > layer: **Ask the audit** (a grounded chat) and **Explore with AI**, with guard rails, tracing and evaluation.
 > See [After the deadline](#after-the-deadline-ask-the-audit-and-explore-with-ai).
+>
+> **Live demo, nothing to install:** https://sjakubiaksvj-quote-audit-ai.hf.space (Hugging Face Space, built from this
+> repository by [`deploy/huggingface`](deploy/huggingface)).
 
 ## The result
 
