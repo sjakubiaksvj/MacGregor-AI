@@ -1,6 +1,6 @@
 import type { View } from "@/components/CommandMenu";
 import { useEffect, useState } from "react";
-import { IconAnchor, IconSearch } from "@/components/icons";
+import { IconAnchor, IconSearch, IconSpark } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { type InstallState, installOrOpen, installState } from "@/lib/desktop";
 
@@ -102,9 +102,10 @@ export function Header({
             onClick={() => onView("ask")}
             data-testid="tab-ask"
             aria-current={view === "ask" ? "page" : undefined}
-            className="bg-grad hidden shrink-0 cursor-pointer rounded-full p-[1.5px] sm:inline-flex"
+            className="grad-ring hidden shrink-0 cursor-pointer rounded-full p-[1.5px] sm:inline-flex"
           >
-            <span className="flex h-[29px] items-center rounded-full bg-canvas px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-card-2">
+            <span className="flex h-[29px] items-center gap-1.5 rounded-full bg-canvas px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-card-2">
+              <IconSpark className="text-sand" />
               Ask the audit
             </span>
           </button>
@@ -142,9 +143,12 @@ export function Header({
           <button
             type="button"
             onClick={() => onView("ask")}
-            className="shrink-0 cursor-pointer rounded-full border border-line-strong px-3 py-1 text-[13px] font-semibold text-ink sm:hidden"
+            className="grad-ring shrink-0 cursor-pointer rounded-full p-[1.5px] sm:hidden"
           >
-            Ask
+            <span className="flex items-center gap-1 rounded-full bg-canvas px-3 py-[3px] text-[13px] font-semibold text-ink">
+              <IconSpark width={12} height={12} className="text-sand" />
+              Ask
+            </span>
           </button>
         </nav>
         <span className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-canvas to-transparent" aria-hidden="true" />

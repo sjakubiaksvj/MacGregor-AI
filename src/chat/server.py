@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from ..paths import APP_FILENAME, ROOT
-from . import agent
+from . import agent, filters
 from .config import CONFIG, langfuse_enabled
 from .guardrails import LIMITER
 
@@ -85,6 +85,19 @@ def health():
         "tokens_today": LIMITER.tokens_today,
         "daily_token_budget": CONFIG.daily_token_budget,
     }
+
+
+class FilterRequest(BaseModel):
+    session_id: str = Field(min_length=6, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    text: str = Field(max_length=4000)
+
+
+@app.post("/api/filters")
+def explore_filters(req: FilterRequest):
+    """Explore with AI: a sentence -> filters from the closed lists of Explore values."""
+    res = filters.read_filters(req.text, session_id=req.session_id)
+    log.info("filters %s status=%s reason=%s provider=%s %s", req.session_id[:8], res.status, res.reason, res.provider, res.code)
+    return JSONResponse(res.to_dict(), status_code=429 if res.reason in ("rate_limited", "busy", "budget") else 200)
 
 
 @app.post("/api/chat")

@@ -1,6 +1,6 @@
 import NumberFlow from "@number-flow/react";
 import { useEffect, useMemo, useState } from "react";
-import { IconArrow, IconSearch } from "@/components/icons";
+import { IconArrow, IconSearch, IconSpark } from "@/components/icons";
 import { Card } from "@/components/ui/card";
 import { VerdictChip } from "@/components/VerdictChip";
 import { F, HYP } from "@/data";
@@ -20,6 +20,7 @@ import {
   tally2,
 } from "@/lib/explore";
 import { num } from "@/lib/format";
+import { newId, useServer } from "@/lib/server";
 import { cn } from "@/lib/utils";
 
 const BASE = F.meta.baseline_win_rate;
@@ -53,7 +54,59 @@ function toggle(filters: Filters, key: string, i: number): Filters {
 
 // ---------------------------------------------------------------------------
 
-function AskBox({ q, setQ, last, run }: { q: string; setQ: (s: string) => void; last: Parsed | null; run: (text: string) => void }) {
+/** What the server's AI read in the text (src/chat/filters.py); every value is already checked against the lists. */
+interface AiRead {
+  status: "ok" | "blocked" | "error";
+  reason: string | null;
+  refusal: string | null;
+  filters: Filters;
+  understood: Array<{ dim: string; label: string; values: string[] }>;
+  unknown: string[];
+  trace_url: string | null;
+}
+const AI_EXAMPLES = ["Big compressor quotes in Asia last year", "Slow quotes for priority accounts in Europe", "Expensive quotes to first-time buyers"];
+const SID = newId();
+
+function AskBox({
+  q,
+  setQ,
+  last,
+  ai,
+  note,
+  aiOn,
+  busy,
+  run,
+}: {
+  q: string;
+  setQ: (s: string) => void;
+  last: Parsed | null;
+  ai: AiRead | null;
+  note: string | null;
+  aiOn: boolean;
+  busy: boolean;
+  run: (text: string) => void;
+}) {
+  const examples = aiOn ? AI_EXAMPLES : EXAMPLES;
+  const input = (
+    <input
+      value={q}
+      onChange={(e) => setQ(e.target.value)}
+      placeholder={aiOn ? "Describe the quotes you want, e.g. “big compressor quotes in Asia last year”" : "Type what you want to see, e.g. “compressors in the Americas 2025”"}
+      aria-label="Type what you want to see"
+      data-testid="ask-input"
+      maxLength={600}
+      className="h-11 min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
+    />
+  );
+  const submit = (
+    <button
+      type="submit"
+      disabled={busy}
+      className="shrink-0 cursor-pointer rounded-xl bg-navy px-3 py-1.5 text-[13px] font-medium text-canvas hover:bg-steel disabled:cursor-default disabled:opacity-60"
+    >
+      {busy ? "Reading…" : "Show"}
+    </button>
+  );
   return (
     <div>
       <form
@@ -61,22 +114,46 @@ function AskBox({ q, setQ, last, run }: { q: string; setQ: (s: string) => void; 
           e.preventDefault();
           run(q);
         }}
-        className="flex items-center gap-2 rounded-xl border border-line-strong bg-card px-3 focus-within:border-steel"
+        className={aiOn ? `grad-ring rounded-[14px] p-[1.5px] ${busy ? "is-busy" : ""}` : ""}
+        data-testid={aiOn ? "explore-ai" : undefined}
       >
-        <IconSearch className="shrink-0 text-ink-3" />
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Type what you want to see, e.g. “compressors in the Americas 2025”"
-          aria-label="Type what you want to see"
-          data-testid="ask-input"
-          className="h-11 min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
-        />
-        <button type="submit" className="shrink-0 cursor-pointer rounded-xl bg-navy px-3 py-1.5 text-[13px] font-medium text-canvas hover:bg-steel">
-          Show
-        </button>
+        {aiOn ? (
+          <div className="flex items-center gap-2 rounded-[12.5px] bg-card px-3">
+            <IconSpark className="shrink-0 text-sand" width={16} height={16} />
+            {input}
+            {submit}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 rounded-xl border border-line-strong bg-card px-3 focus-within:border-steel">
+            <IconSearch className="shrink-0 text-ink-3" />
+            {input}
+            {submit}
+          </div>
+        )}
       </form>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+        {note && (
+          <span className="w-full text-cargo-ink" data-testid="ask-note">
+            {note}
+          </span>
+        )}
+        {ai && (
+          <span className="flex w-full flex-wrap items-center gap-1.5" data-testid="ask-understood">
+            {ai.understood.length > 0 && <span className="text-ink-3">AI read this as:</span>}
+            {ai.understood.map((u) => (
+              <span key={u.dim} className="rounded-xl bg-steel-soft px-1.5 py-0.5 text-steel">
+                {u.dim === "account" ? "Customer" : (SHORT[u.dim] ?? u.label)} = {u.values.length > 3 ? `${u.values.slice(0, 2).join(", ")} +${u.values.length - 2}` : u.values.join(", ")}
+              </span>
+            ))}
+            {ai.unknown.length > 0 && <span className="text-cargo-ink">Not used: {ai.unknown.join(", ")}</span>}
+            {!ai.understood.length && !ai.unknown.length && <span className="text-ink-3">Showing all quotes.</span>}
+            {ai.trace_url && (
+              <a href={ai.trace_url} target="_blank" rel="noreferrer" className="font-mono text-[11px] text-steel hover:underline">
+                trace ↗
+              </a>
+            )}
+          </span>
+        )}
         {last && (
           <span className="flex w-full flex-wrap items-center gap-1.5" data-testid="ask-understood">
             {(last.understood.length > 0 || last.accountText) && <span className="text-ink-3">Understood:</span>}
@@ -90,26 +167,27 @@ function AskBox({ q, setQ, last, run }: { q: string; setQ: (s: string) => void; 
             {!last.understood.length && !last.unknown.length && !last.accountText && <span className="text-ink-3">Showing all quotes.</span>}
           </span>
         )}
-        {
-          <>
-            <span className="text-ink-3">Try:</span>
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                onClick={() => {
-                  setQ(ex);
-                  run(ex);
-                }}
-                className="cursor-pointer rounded-xl border border-line px-1.5 py-0.5 text-ink-2 hover:border-steel hover:text-steel"
-              >
-                {ex}
-              </button>
-            ))}
-          </>
-        }
+        <span className="text-ink-3">Try:</span>
+        {examples.map((ex) => (
+          <button
+            key={ex}
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setQ(ex);
+              run(ex);
+            }}
+            className="cursor-pointer rounded-xl border border-line px-1.5 py-0.5 text-ink-2 hover:border-steel hover:text-steel disabled:cursor-default"
+          >
+            {ex}
+          </button>
+        ))}
       </div>
-      <p className="mt-1 text-[12px] text-ink-3">Typing replaces the filters you clicked. Words are matched to offices, product lines, tiers, years and customer names.</p>
+      <p className="mt-1 text-[12px] text-ink-3">
+        {aiOn
+          ? "AI turns your words into the filters below; code checks every value against the lists, and the numbers are never the model's. Typing replaces the filters you clicked."
+          : "Typing replaces the filters you clicked. Words are matched to offices, product lines, tiers, years and customer names."}
+      </p>
     </div>
   );
 }
@@ -571,15 +649,51 @@ export function Explore({ onOpen, code, onCode }: { onOpen: (id: string) => void
   };
   const [q, setQ] = useState("");
   const [last, setLast] = useState<Parsed | null>(null);
-  const run = (text: string) => {
+  const [ai, setAi] = useState<AiRead | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [conn] = useServer();
+  const aiOn = conn === "ready";
+  const matchWords = (text: string) => {
     const p = parseQuery(text);
     setLast(p);
     setFilters(p.filters);
+  };
+  const run = async (text: string) => {
+    setAi(null);
+    setLast(null);
+    setNote(null);
+    if (!aiOn || !text.trim()) return matchWords(text);
+    setBusy(true);
+    try {
+      const r = await fetch("api/filters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: SID, text }),
+      });
+      const res = (await r.json()) as AiRead;
+      if (res.status === "ok") {
+        setAi(res);
+        setFilters(res.filters);
+      } else if (res.status === "blocked" && ["injection", "too_long", "empty"].includes(res.reason ?? "")) {
+        setNote(res.refusal);
+      } else {
+        setNote("The AI could not read that just now, so the words were matched directly.");
+        matchWords(text);
+      }
+    } catch {
+      setNote("The AI could not read that just now, so the words were matched directly.");
+      matchWords(text);
+    } finally {
+      setBusy(false);
+    }
   };
   const clear = () => {
     setFilters({});
     setQ("");
     setLast(null);
+    setAi(null);
+    setNote(null);
   };
   const tot = useMemo(() => selectionTotals(filters), [filters]);
   const rate = tot.n ? tot.w / tot.n : 0;
@@ -593,7 +707,7 @@ export function Explore({ onOpen, code, onCode }: { onOpen: (id: string) => void
               Pick your office, product line or customers and every chart below updates. Click any bar to filter by it; click it again to undo.
             </p>
           </div>
-          <AskBox q={q} setQ={setQ} last={last} run={run} />
+          <AskBox q={q} setQ={setQ} last={last} ai={ai} note={note} aiOn={aiOn} busy={busy} run={run} />
         </div>
       </section>
 

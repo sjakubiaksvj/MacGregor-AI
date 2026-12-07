@@ -109,6 +109,67 @@
 .bg-grad {
   background: var(--grad);
 }
+/* The AI ring: the logo gradient turning slowly around anything that talks to the model (header button, Ask input,
+   Explore's AI box). It turns faster while the model works and brightens on hover; still with reduced motion. */
+@property --ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.grad-ring {
+  position: relative;
+  isolation: isolate;
+  background: conic-gradient(from var(--ring-angle), #5aa0dc, #8fd6c9, #f3c38a, #f0784a, #f3c38a, #8fd6c9, #5aa0dc);
+  animation: ring-turn 6s linear infinite;
+}
+.grad-ring::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: inherit;
+  background: inherit;
+  filter: blur(9px);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+.grad-ring:hover::after,
+.grad-ring:focus-within::after,
+.grad-ring.is-busy::after {
+  opacity: 0.45;
+}
+.grad-ring.is-busy {
+  animation-duration: 1.4s;
+}
+@keyframes ring-turn {
+  to {
+    --ring-angle: 360deg;
+  }
+}
+.spark {
+  animation: spark-twinkle 3.2s ease-in-out infinite;
+  transform-origin: center;
+}
+@keyframes spark-twinkle {
+  0%,
+  70%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(0.6) rotate(45deg);
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grad-ring,
+  .spark {
+    animation: none;
+  }
+}
+
 /* Soft sea glow behind the hero only: full-bleed and faded out at the bottom, so it has no edges. */
 .hero-glow {
   isolation: isolate;

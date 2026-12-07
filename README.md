@@ -55,6 +55,10 @@ python run_pipeline.py --serve --open   # report + chat on http://127.0.0.1:8765
   and an LLM judge ([`outputs/CHAT_EVAL.md`](outputs/CHAT_EVAL.md)). `python -m evals.taxonomy_second_opinion` has a
   second model re-classify the part families blind and re-runs H5 with its answer
   ([`outputs/TAXONOMY_SECOND_OPINION.md`](outputs/TAXONOMY_SECOND_OPINION.md)).
+- **Explore with AI:** served by the same server, Explore's search box reads a sentence ("big compressor quotes in Asia
+  last year") into filters. The model only proposes words; code maps each onto the closed lists of offices, product lines,
+  tiers, years, price, speed, size and customers, and drops what it cannot map, so the worst a bad answer can do is pick
+  visible, removable filters. Offline it falls back to the page's own word matching.
 - The offline file still works by double-click; without the server the chat tab explains how to start it.
 
 Also fixed on this branch: the H10 key-account-manager model had a duplicated column ("No KAM" is exactly the

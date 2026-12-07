@@ -29,7 +29,7 @@ mappings/*.json ─┘   (6 traps fixed)      clean_part_lines (69,024)  ├─�
 | `src/brief.py` | Renders the analyst brief from findings.json. |
 | `ui/` | React + TS + Vite + Tailwind, inlined into a single HTML by vite-plugin-singlefile. |
 | `run_pipeline.py` | Clean → evaluate → test hooks → UI build → copy HTML to repo root (and Desktop with `--desktop`); `--serve` starts the chat server. |
-| `src/chat/` | Ask the audit: `tools.py` (deterministic tools over findings.json), `guardrails.py` (input/output checks, limits), `agent.py` (loop, fallback, Langfuse), `llm.py` (Groq/Ollama OpenAI-compatible chain), `server.py` (FastAPI on 127.0.0.1). |
+| `src/chat/` | Ask the audit and Explore with AI: `filters.py` (sentence → Explore filters, every value checked against the closed lists), `tools.py` (deterministic tools over findings.json), `guardrails.py` (input/output checks, limits), `agent.py` (loop, fallback, Langfuse), `llm.py` (Groq/Ollama OpenAI-compatible chain), `server.py` (FastAPI on 127.0.0.1). |
 | `evals/` | `run_chat_eval.py` (26 cases, code checks + LLM judge), `taxonomy_second_opinion.py` (second model on the part taxonomy, H5 sensitivity). |
 
 ## Data rules (do not break)
@@ -65,7 +65,7 @@ mappings/*.json ─┘   (6 traps fixed)      clean_part_lines (69,024)  ├─�
 - Business titles lead every card; `Ref · H1` is only a small mono tag (searchable in Ctrl+K / Cmd+K).
 - Style "Quote Audit night" (the user's choice, Dec 2026): deep-sea canvas `#07121D`, cards `#0D1B29` with 1px `#1B2F43` borders,
   rounded cards (`rounded-3xl`) and pill buttons. One gradient from the logo, sea blue `#5AA0DC` → foam `#8FD6C9` → sand `#F3C38A` →
-  cargo orange `#F0784A`: used for one headline phrase, thin accent lines, the Try-it ring and the Ask view's input ring and header button only. The logo is a navy anchor on a white tile; step numbers are white circles. The page opens with a short splash (logo, name, gradient line; skipped with reduced motion), and the 100 dots lean away from the mouse. Verdicts: forest = holds up,
+  cargo orange `#F0784A`: used for one headline phrase, thin accent lines, the Try-it ring and the AI ring only. The AI ring (`.grad-ring`, slowly turning, faster while the model works, still with reduced motion) and the four-point spark mark anything that talks to the model: the Ask button, the Ask input, Explore's AI box. The logo is a navy anchor on a white tile; step numbers are white circles. The page opens with a short splash (logo, name, gradient line; skipped with reduced motion), and the 100 dots lean away from the mouse. Verdicts: forest = holds up,
   cargo orange = other cause, steel = partly, grey = can't tell. Plus Jakarta Sans (bold headings) + JetBrains Mono (bundled), tabular numbers.
 - The overview is one simple page in four steps (100 quotes → five charts → belief by belief → what makes a quote win) plus "Can I trust this?".
   Keep the message plain; detail lives in the drawer, Explore, What to do and the data page.

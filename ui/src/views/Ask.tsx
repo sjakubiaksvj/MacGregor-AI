@@ -4,6 +4,7 @@ import { IconArrow, IconCheck, IconClose, ToneIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { F } from "@/data";
+import { newId, useServer } from "@/lib/server";
 import type { Tone } from "@/types";
 
 /**
@@ -38,15 +39,7 @@ interface Turn {
   trace_id: string | null;
   trace_url?: string | null;
 }
-interface Health {
-  ok: boolean;
-  providers: Array<{ name: string; model: string }>;
-  local_only: boolean;
-  tracing: boolean;
-  limits: { max_chars: number; per_session: number; window_minutes: number };
-}
 type Msg = { role: "user"; text: string } | { role: "assistant"; turn: Turn };
-type Conn = "checking" | "ready" | "offline" | "down";
 
 interface Chat {
   id: string;
@@ -76,14 +69,6 @@ function saveChats(chats: Chat[]) {
   }
 }
 
-function newId(): string {
-  try {
-    return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-  } catch {
-    return `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-  }
-}
-
 // The open conversation survives a visit to another tab.
 let openChatId: string = newId();
 
@@ -100,27 +85,6 @@ const ERROR_TURN: Turn = {
   trace_id: null,
 };
 
-function useConnection(): [Conn, Health | null] {
-  const [conn, setConn] = useState<Conn>(location.protocol.startsWith("http") ? "checking" : "offline");
-  const [health, setHealth] = useState<Health | null>(null);
-  useEffect(() => {
-    if (!location.protocol.startsWith("http")) return;
-    let live = true;
-    fetch("api/health", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((h: Health) => {
-        if (!live) return;
-        setHealth(h);
-        setConn(h.ok ? "ready" : "down");
-      })
-      .catch(() => live && setConn("offline"));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return [conn, health];
-}
-
 function when(t: number): string {
   const d = new Date(t);
   const today = new Date();
@@ -129,7 +93,7 @@ function when(t: number): string {
 }
 
 export function Ask({ onOpen, onExplore }: { onOpen: (id: string) => void; onExplore: (code: string) => void }) {
-  const [conn, health] = useConnection();
+  const [conn, health] = useServer();
   const [chats, setChats] = useState<Chat[]>(loadChats);
   const [activeId, setActiveId] = useState(openChatId);
   const [busy, setBusy] = useState(false);
@@ -336,7 +300,7 @@ function Composer({ onSend, busy, maxChars, autoFocus, big }: { onSend: (t: stri
   };
   return (
     <form
-      className="bg-grad rounded-full p-[1.5px]"
+      className={`grad-ring rounded-full p-[1.5px] ${busy ? "is-busy" : ""}`}
       onSubmit={(e) => {
         e.preventDefault();
         send();

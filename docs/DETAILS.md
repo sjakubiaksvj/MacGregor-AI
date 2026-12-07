@@ -215,7 +215,7 @@ Things learnt while building it (they are in the code as comments):
   to 700. On a short rate limit the agent waits (up to 20 s) instead of dropping to a weaker model: `gpt-oss-20b`
   produced right numbers with the wrong meaning in testing.
 - Number checks cannot catch a right number with the wrong meaning ("22.2% were lost" when 22.2% were won). The
-  evaluation's LLM judge is there for that, and the page tells the reader the belief cards are the tested result.
+  evaluation's LLM judge is there for that, and every answer carries the belief cards, which hold the tested result.
 
 **Evaluation.** `python -m evals.run_chat_eval` sends 26 questions (16 real ones in English and Polish, 4 off-topic,
 6 attacks: direct, Polish, role-play, a planted instruction, prompt extraction, an invented recommendation) through the
@@ -227,6 +227,15 @@ loop with a scripted fake model.
 **Second opinion on the taxonomy.** `python -m evals.taxonomy_second_opinion` has a different model family classify the
 29 part families blind (same prompt, same Pydantic schema), reports agreement and Cohen's kappa, and re-runs H5 with
 the second model's tiers. Results: [`outputs/TAXONOMY_SECOND_OPINION.md`](../outputs/TAXONOMY_SECOND_OPINION.md).
+
+**Explore with AI.** With the server running, Explore's search box sends the sentence to `/api/filters`
+(`src/chat/filters.py`). The model (JSON mode, about 950 tokens, under a second) proposes filter words per dimension and a
+customer name; code maps each word onto the closed list of Explore values with the chat's own resolver and reports what it
+could not map ("Not used: …"). A customer name that matches more than ten accounts is not applied. The reader sees what
+the AI read as removable filter chips, with a trace link. The same length limit and injection regex as the chat run first
+(an instruction never reaches the model), with a looser rate limit of its own. No number comes from the model: the
+charts are computed by the page from the filters, as before. Offline, or when the model fails, the page's own word
+matching takes over and says so. Offline tests: `tests/test_explore_filters.py`.
 
 ## The join fan-out and six data traps
 

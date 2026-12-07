@@ -79,7 +79,8 @@ def _is_bad_tool_call(exc: Exception) -> bool:
 
 
 def chat(messages: list[dict], *, tools: list[dict] | None = None, tool_choice: str | None = None,
-         providers: list[Provider] | None = None, max_tokens: int | None = None, name: str = "agent-step") -> Completion:
+         providers: list[Provider] | None = None, max_tokens: int | None = None, name: str = "agent-step",
+         response_format: dict | None = None) -> Completion:
     """Call the first provider that answers. Raises NoProviderAvailable when all fail."""
     chain = providers if providers is not None else CONFIG.providers()
     errors = []
@@ -91,6 +92,8 @@ def chat(messages: list[dict], *, tools: list[dict] | None = None, tool_choice: 
             kwargs["tool_choice"] = tool_choice or "auto"
         if p.reasoning_effort:
             kwargs["reasoning_effort"] = p.reasoning_effort
+        if response_format:
+            kwargs["response_format"] = response_format
         if langfuse_enabled():
             kwargs["name"] = name
             kwargs["metadata"] = {"provider": p.name}
