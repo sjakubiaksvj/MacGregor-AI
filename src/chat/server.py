@@ -38,7 +38,16 @@ IP_FILTERS = RateLimiter(session_limit=int(os.environ.get("QA_FILTERS_PER_IP", "
                          window_s=CONFIG.window_s, daily_tokens=10**12)
 
 
+# Behind a hosting proxy (Hugging Face Spaces) every request comes from the proxy; QA_TRUST_FORWARDED_FOR=1 takes the
+# visitor from X-Forwarded-For instead. Only set it where a proxy you trust writes that header.
+TRUST_FORWARDED = os.environ.get("QA_TRUST_FORWARDED_FOR") == "1"
+# Where the page may be shown in a frame (the Space page frames the app); by default only by itself.
+FRAME_ANCESTORS = os.environ.get("QA_FRAME_ANCESTORS", "").strip()
+
+
 def client_ip(request: Request) -> str:
+    if TRUST_FORWARDED and request.headers.get("x-forwarded-for"):
+        return request.headers["x-forwarded-for"].split(",")[0].strip()
     return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown")
 
 
@@ -76,7 +85,10 @@ async def security_headers(request: Request, call_next):
     resp = await call_next(request)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
-    resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+    if FRAME_ANCESTORS:
+        resp.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {FRAME_ANCESTORS}"
+    else:
+        resp.headers["X-Frame-Options"] = "SAMEORIGIN"
     return resp
 
 

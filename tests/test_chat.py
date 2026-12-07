@@ -286,3 +286,24 @@ def test_server_limits_each_visitor_address(monkeypatch):
     other = {"CF-Connecting-IP": "198.51.100.1"}
     assert c.post("/api/chat", json={"session_id": "visitor9x", "message": "q"}, headers=other).status_code == 200
     assert c.get("/openapi.json").status_code == 404
+
+
+def test_hosted_behind_a_proxy(monkeypatch):
+    """On a host like Hugging Face Spaces the visitor comes from X-Forwarded-For, and the Space page may frame the app."""
+    from fastapi.testclient import TestClient
+
+    from src.chat import server
+
+    monkeypatch.setattr(server, "TRUST_FORWARDED", True)
+    monkeypatch.setattr(server, "FRAME_ANCESTORS", "https://huggingface.co")
+    monkeypatch.setattr(server.agent, "answer", lambda message, session_id, history: agent.Turn(answer="ok", status="answered"))
+    monkeypatch.setattr(server, "IP_CHAT", G.RateLimiter(session_limit=1, global_limit=10**9, window_s=600, daily_tokens=10**12))
+    c = TestClient(server.app)
+    a = {"X-Forwarded-For": "203.0.113.9, 10.0.0.1"}
+    assert c.post("/api/chat", json={"session_id": "proxy001", "message": "q"}, headers=a).status_code == 200
+    assert c.post("/api/chat", json={"session_id": "proxy002", "message": "q"}, headers=a).status_code == 429
+    b = {"X-Forwarded-For": "198.51.100.4, 10.0.0.1"}
+    r = c.post("/api/chat", json={"session_id": "proxy003", "message": "q"}, headers=b)
+    assert r.status_code == 200
+    assert "frame-ancestors 'self' https://huggingface.co" in r.headers["content-security-policy"]
+    assert "x-frame-options" not in r.headers
