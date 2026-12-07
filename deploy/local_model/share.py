@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -167,6 +168,11 @@ def main() -> None:
             print("The Space does not list the local model yet: check its Logs; it answers with Groq meanwhile.", flush=True)
 
     print("Running. Ctrl+C to stop.", flush=True)
+
+    def _stop(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, _stop)  # `kill` closes the tunnel too, not only Ctrl+C
     try:
         while tunnel.poll() is None:
             time.sleep(1)
