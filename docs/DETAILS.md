@@ -110,7 +110,7 @@ rebuild takes about 20–30 seconds after the first `npm ci`.
 **Tests and browser QA**
 
 ```bash
-python -m pytest                          # 158 tests: data quality, every belief, grounding of AI copy, chat, Explore with AI
+python -m pytest                          # 164 tests: data quality, every belief, grounding of AI copy, chat, Explore with AI
 python -m playwright install chromium     # once
 python qa/browser_qa.py                   # headless Chromium over file://, screenshots to qa/screenshots/
 ```
@@ -185,7 +185,7 @@ page (Ask view) ──POST /api/chat {session, question}──► src/chat/serve
                        · verdicts match the analysis · no causal wording · no links/markup · Pydantic contract
                        fail → one retry with the checker's feedback → fail again → safe answer built from findings
                                                           │
-                     answer + belief cards + "Open in Explore" (filter code computed by code) + follow-ups + status
+                     answer + belief cards + "Open in Explore" (filter code computed by code) + fresh follow-ups + status
 ```
 
 | Layer | What it does | Why |

@@ -497,3 +497,49 @@ def test_none_of_the_beliefs_claims():
     assert G.sweeping_problems("None of the tested beliefs are myths.")
     assert G.sweeping_problems("All tested sales beliefs are confirmed.")
     assert not G.sweeping_problems("Not all beliefs are confirmed.")
+
+
+def test_follow_ups_never_repeat_a_question_already_asked():
+    asked = ["Can I trust this data?"]
+    out = agent.follow_ups_for([], tools_used=["data_checks"], asked=asked)
+    assert len(out) == 3
+    assert "Can I trust this data?" not in out
+    # the same question with other casing or punctuation counts as asked
+    assert "Can I trust this data?" not in agent.follow_ups_for([], asked=["can i trust this data"])
+
+
+def test_follow_ups_fit_the_topic_of_the_answer():
+    after_data = agent.follow_ups_for([], tools_used=["data_checks"], asked=[])
+    after_segments = agent.follow_ups_for([], tools_used=["top_segments"], asked=["Where do we win most?"])
+    assert after_data != after_segments
+    assert "Can I trust this data?" not in after_data  # the answer was already about the data
+    assert "Where do we win most?" not in after_segments
+
+
+def test_follow_ups_for_beliefs_read_naturally_and_skip_the_card_just_asked():
+    out = agent.follow_ups_for(["H1"], asked=["Do we lose because our price is too high?"])
+    assert len(out) == 3 and not any(q.startswith("What should we do:") for q in out)
+    assert "Do we lose because our price is too high?" not in out
+    assert "Is our discount too low?" in out  # H2 shares the pricing action with H1
+
+
+def test_follow_ups_in_polish_for_a_polish_question():
+    out = agent.follow_ups_for([], asked=["Czy możemy ufać tym danym?"])
+    assert len(out) == 3
+    assert all(agent.is_polish(q) for q in out)
+    assert not agent.is_polish("Where do we win most?")
+
+
+def test_agent_follow_ups_leave_out_the_question_just_asked():
+    fn = scripted(
+        _completion(calls=[_call("data_checks", {})]),
+        _completion("The data was cleaned before the analysis."),
+    )
+    t = agent.answer("Can I trust this data?", "sess-test", limiter=limiter(), chat_fn=fn, use_classifiers=False)
+    assert t.status == "answered", t.reason
+    assert t.follow_ups and "Can I trust this data?" not in t.follow_ups
+
+
+def test_system_prompt_keeps_tool_names_away_from_the_reader():
+    assert "Never name the tools" in agent.system_prompt()
+    assert "call playbook() and name the first one or two actions" in agent.system_prompt()
